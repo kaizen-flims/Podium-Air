@@ -1,4 +1,4 @@
-# Re-run the secure build-station handoff for the v2.1.1 branding and Drive patch set.
+# Re-run the secure build-station handoff after fixing the Android OAuth resource string.
 name: Build Podium Air Android
 
 on:
