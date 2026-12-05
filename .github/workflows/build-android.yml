@@ -1,4 +1,3 @@
-# Trigger signed 2.1.4 live pill-scanner fix build from the updated build station.
 name: Build Podium Air Android
 
 on:
@@ -14,10 +13,5 @@ permissions:
 
 jobs:
   build:
-    name: Build in Premiere-Pro-IDE
+    name: Build debug APK in Premiere-Pro-IDE
     uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@main
-    secrets:
-      PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
-      PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
-      PODIUM_RELEASE_KEY_ALIAS: ${{ secrets.PODIUM_AIR_KEY_ALIAS }}
-      PODIUM_RELEASE_KEY_PASSWORD: ${{ secrets.PODIUM_AIR_KEY_PASSWORD }}
