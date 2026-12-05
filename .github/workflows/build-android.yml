@@ -1,4 +1,4 @@
-# Trigger signed 2.1.3 live pill-scanner test build from the updated build station.
+# Trigger signed 2.1.4 live pill-scanner fix build from the updated build station.
 name: Build Podium Air Android
 
 on:
