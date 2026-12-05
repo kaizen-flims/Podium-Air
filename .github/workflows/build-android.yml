@@ -1,4 +1,4 @@
-# Re-run the secure build-station handoff after fixing the Android OAuth resource string.
+# Trigger signed 2.1.2 chromatic dock test build from the updated build station.
 name: Build Podium Air Android
 
 on:
