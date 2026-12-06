@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# Encore 2026: v2.1.5 signed universal release build, no debug APKs. Retry after APK artifact naming fix.
+# Encore 2026 redesign: v2.1.6 signed universal release build, no debug APKs. Home -> landing -> vertical Replay.
 name: Build Podium Air Android
 
 on:
