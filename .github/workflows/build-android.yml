@@ -1,0 +1,23 @@
+# Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
+name: Build Podium Air Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build in Premiere-Pro-IDE
+    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@main
+    secrets:
+      PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
+      PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
+      PODIUM_RELEASE_KEY_ALIAS: ${{ secrets.PODIUM_AIR_KEY_ALIAS }}
+      PODIUM_RELEASE_KEY_PASSWORD: ${{ secrets.PODIUM_AIR_KEY_PASSWORD }}
