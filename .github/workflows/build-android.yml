@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# Encore 2026 redesign: v2.1.7 signed universal release build, no debug APKs. Include the Android multi-card export sheet in the final Encore v2.1.7 build.
+# Encore 2026 redesign: v2.1.7 signed universal release build, no debug APKs. Retry v2.1.7 after Kotlin fixes for the poster morph and multi-card share sheet.
 name: Build Podium Air Android
 
 on:
