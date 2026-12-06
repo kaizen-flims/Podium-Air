@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# Encore 2026 redesign: v2.1.6 signed universal release build, no debug APKs. Home -> landing -> vertical Replay. Restore full-screen card morph and crossfade orange into Replay dashboard.
+# Encore 2026 redesign: v2.1.7 signed universal release build, no debug APKs. Exact Encore poster, dedicated Encore dashboard, 9:16 vertical reel and multi-card image sharing.
 name: Build Podium Air Android
 
 on:
