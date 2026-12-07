@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# Encore 2026 redesign: v2.1.9 signed universal release build, no debug APKs. Final Encore source snapshot: supplied poster, vertical 9:16 reel, 12 monthly cards and final story-share selector.
+# Podium Encore 26: SimpMusic Wrapped-style card flow adapted to Podium's monthly listening aggregates. v2.1.10 signed universal APK test build, no debug APKs.
 name: Build Podium Air Android
 
 on:
