@@ -1,0 +1,66 @@
+name: Verify signed Podium Air update on Android 15
+on:
+  push:
+    branches: [codex/glass-install-213]
+    paths: ['.github/workflows/test-signed-glass.yml','checks/GlassInstall.py']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.1.12
+          run-id: 48964634170
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.1.13
+          run-id: 48969846789
+          github-token: ${{ github.token }}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Verify APKs, then test a signed upgrade and fresh start offline
+        run: |
+          echo '701d3c5a8b6d697b46d50034d6f76858011cd8e5011cb043d1e095b7f97cb8d3  Podium-Air-v2.1.12.apk' | sha256sum -c -
+          echo 'abd92043fadfa4e8c93105e7402bffcdc2b62e5d4481fc1b28080bae077831bd  Podium-Air-v2.1.13.apk' | sha256sum -c -
+          set -eu
+          command -v setfacl || sudo apt-get install -y acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          image="system-images;android-35;google_apis;x86_64"
+          sdkmanager --install "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n smoke -k "$image" -d pixel_6 -p "$ANDROID_AVD_HOME/smoke.avd"
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x smoke
+          "$ANDROID_HOME/emulator/emulator" @smoke -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -memory 2304 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emupid=$!
+          trap 'adb -e emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emupid" || { tail -45 "$RUNNER_TEMP/emu.log"; exit 1; }
+          timeout 180 adb -e wait-for-device || { tail -30 "$RUNNER_TEMP/emu.log"; exit 1; }
+          for n in $(seq 1 90);do
+            if adb -e shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          python3 checks/GlassInstall.py || {
+            adb -e logcat -b crash -d | tail -45
+            adb -e dumpsys activity lastanr | head -20
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Install-UI
+          path: ui-checks/*.png
+          retention-days: 3
+          if-no-files-found: ignore
