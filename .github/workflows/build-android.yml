@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# v2.1.13 · Native Liquid Glass and Encore motion · signed universal APK.
+# v2.1.13 · Native Liquid Glass, accessible Encore controls and polished highlights · signed universal APK.
 name: Build Podium Air Android
 
 on:
