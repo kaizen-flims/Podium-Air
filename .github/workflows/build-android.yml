@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# Podium Encore 26: SimpMusic Wrapped-style card flow adapted to Podium's monthly listening aggregates. v2.1.10 signed universal APK test build, no debug APKs. Encore 26 port and monthly-data adapter are ready for CI.
+# Encore ’26 · native dashboard, vertical reel and sharing · v2.1.11 signed universal test build.
 name: Build Podium Air Android
 
 on:
