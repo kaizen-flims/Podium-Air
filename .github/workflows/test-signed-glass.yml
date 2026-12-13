@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Podium-Air-v2.1.16
-          run-id: 49076314277
+          run-id: 49077895223
           github-token: ${{ github.token }}
       - uses: android-actions/setup-android@v3
         with:
@@ -30,7 +30,7 @@ jobs:
       - name: Verify APKs, then test a signed upgrade and fresh start offline
         run: |
           echo '701d3c5a8b6d697b46d50034d6f76858011cd8e5011cb043d1e095b7f97cb8d3  Podium-Air-v2.1.12.apk' | sha256sum -c -
-          echo 'f31c1d4e8b81969506fd12851e0ce575218a1a948e86d2b16e4dc9cf5079df9d  Podium-Air-v2.1.16.apk' | sha256sum -c -
+          echo '59a3e876edebf09bcf1db230de590b947075028b9b89f60dfe459be1bb1ad9ae  Podium-Air-v2.1.16.apk' | sha256sum -c -
           set -eu
           command -v setfacl || sudo apt-get install -y acl
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
