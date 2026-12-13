@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# v2.1.15 · Offline React + WebGL2 Liquid Glass and Android shader ports · verified package notices · signed universal APK.
+# v2.1.16 · Original native glass · customizable dock and directional page slides · signed universal APK.
 name: Build Podium Air Android
 
 on:
