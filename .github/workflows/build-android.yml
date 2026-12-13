@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# v2.1.16 · Original native glass · customizable dock and directional page slides · signed universal APK.
+# v2.1.16 · Native glass with adaptive settings, dock customization and page slides · signed universal APK.
 name: Build Podium Air Android
 
 on:
