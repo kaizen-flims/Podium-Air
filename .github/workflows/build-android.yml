@@ -1,5 +1,5 @@
 # Trigger the signed Podium Air build through the Premiere-Pro-IDE workshop.
-# v2.1.16 · Native glass with adaptive settings, dock customization and page slides · signed universal APK.
+# v2.1.0 · Native glass with adaptive settings, dock customization and page slides · signed universal APK.
 name: Build Podium Air Android
 
 on:
@@ -22,3 +22,61 @@ jobs:
       PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
       PODIUM_RELEASE_KEY_ALIAS: ${{ secrets.PODIUM_AIR_KEY_ALIAS }}
       PODIUM_RELEASE_KEY_PASSWORD: ${{ secrets.PODIUM_AIR_KEY_PASSWORD }}
+
+  publish:
+    name: Publish verified Android release
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: podium-air-public-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.1.0
+          path: release
+      - name: Publish stable release with official artwork
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=2.1.0
+          apk="release/Podium-Air-v${tag}.apk"
+          test -s "$apk"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; leaving existing release unchanged."
+            exit 0
+          fi
+          cat > release-notes.md <<'NOTES'
+          <div align="center">
+            <img src="https://raw.githubusercontent.com/kaizen-flims/Podium-Air/main/Logo.png" width="180" alt="Podium Air">
+            <h1>PODIUM AIR 2.1.0</h1>
+            <p><strong>Your music. Your stage.</strong></p>
+          </div>
+
+          ---
+
+          ## What's new
+
+          - **Encore ’26:** A redesigned listening-history dashboard and personalized year-in-review experience.
+          - **PodiumAir Cloud:** Podium-native accounts and sync.
+          - **Liquid Glass:** Restored native glass styling, an adaptive customization editor and a customizable dock.
+          - **Navigation:** Directional sliding page transitions.
+
+          ## Android installation
+
+          Download the signed universal APK below. Existing installations using the same Podium Air release signing key can update without uninstalling.
+
+          ## Source and credits
+
+          [Official website](https://podium-air-website.pages.dev/) · [Source repository](https://github.com/kaizen-flims/Podium-Air) · [Build overlays](https://github.com/kaizen-flims/Premiere-Pro-IDE/tree/8bc5d3e57df648bde63d3014cae0c5ec7b5dd1f4)
+
+          Podium Air is maintained by Kaizen and based on BitChord and its contributors. GPLv3.
+          NOTES
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Podium Air 2.1.0 | Encore & Liquid Glass" --notes-file release-notes.md --draft
+          gh release edit "$tag" --draft=false --latest
