@@ -144,6 +144,8 @@ fun HomeScreen(
     leadHero: Boolean = true,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
+    /** The Replay Year story's button beside the Podium Air wordmark. */
+    replayYear: ReplayYearBadge? = null,
 ) {
     val recentsViewType by AppUi.host.homeRecentsViewType.collectAsStateWithLifecycle()
 
@@ -168,7 +170,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title) }
+                item { HomeTitle(title, replayYear) }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -499,19 +501,30 @@ fun CompactTrackRow(
  * system font scale.
  */
 @Composable
-private fun HomeTitle(title: String, modifier: Modifier = Modifier) {
+private fun HomeTitle(
+    title: String,
+    replayYear: ReplayYearBadge? = null,
+    modifier: Modifier = Modifier,
+) {
     val style = MaterialTheme.typography.displayLarge
     val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
+    val markHeight = if (useChromeBranding) 80.dp else logoHeight
     Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
-        Icon(
-            painter = painterResource(brandLogoResource),
-            contentDescription = null,
-            tint = if (useChromeBranding) Color.Unspecified else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier
-                .padding(bottom = 14.dp)
-                .height(if (useChromeBranding) 80.dp else logoHeight)
-                .aspectRatio(LOGO_ASPECT),
-        )
+        Row(
+            modifier = Modifier.padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(brandLogoResource),
+                contentDescription = null,
+                tint = if (useChromeBranding) Color.Unspecified else MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.height(markHeight).aspectRatio(LOGO_ASPECT),
+            )
+            if (replayYear != null) {
+                Spacer(Modifier.width(14.dp))
+                ReplayYearButton(replayYear, height = markHeight * 0.68f)
+            }
+        }
         Text(
             text = title,
             style = style,
