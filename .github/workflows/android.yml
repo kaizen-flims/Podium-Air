@@ -6,6 +6,7 @@ on:
       - '.github/workflows/desktop-release.yml'
       - '.github/workflows/android.yml'
       - '.github/workflows/build-android.yml'
+      - '.github/workflows/signed-candidate.yml'
       - 'releases/**'
   pull_request:
   workflow_dispatch:

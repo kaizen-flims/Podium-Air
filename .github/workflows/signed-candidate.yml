@@ -1,0 +1,24 @@
+name: Verify signed Podium Air candidate
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/signed-candidate.yml"]
+  workflow_dispatch:
+
+# Test the in-place upgrade with the official identity. Keep the public updater on stable.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build signed Android APK
+    if: github.ref == 'refs/heads/main'
+    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@95c5e370c21e052678148a965dc6b95d0be49b0d
+    with:
+      build_ref: 95c5e370c21e052678148a965dc6b95d0be49b0d
+    secrets:
+      PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
+      PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
+      PODIUM_RELEASE_KEY_ALIAS: ${{ secrets.PODIUM_AIR_KEY_ALIAS }}
+      PODIUM_RELEASE_KEY_PASSWORD: ${{ secrets.PODIUM_AIR_KEY_PASSWORD }}
