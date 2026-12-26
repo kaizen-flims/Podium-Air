@@ -10,19 +10,20 @@ This desktop candidate uses the complete [BitChord for PC v1.12](https://github.
 - In Settings → Connect to Phone, pair with Podium Air on the same network. Check both directions of playback handoff, mute and discovery.
 - Check synced lyrics in an Indic script, tray controls, Discord presence and Listen Together. ListenBrainz and Resonance need your own accounts. Last.fm and addons requiring official authentication need separate app credentials or service configuration.
 
-The desktop app has a separate profile. Sign in again if needed. Keep the old app and its files until you confirm your library and downloads. No old account tokens or databases are copied. This is an unsigned test build on Windows and Linux. macOS uses ad-hoc signing.
+The desktop app has a separate profile. Sign in again if needed. Keep the old app and its files until you confirm your library and downloads. No old account tokens or databases are copied. The Windows installer does not remove legacy MSI products. This is an unsigned test build on Windows and Linux. macOS uses ad-hoc signing.
 
 ## Build
 
 The Podium Air PC candidate workflow prepares a complete source archive, tests it and packages Windows x64, macOS Apple silicon and Intel, and Linux x64. This workflow does not publish a release or change the Android updater.
 
-To reproduce from the integration repository, start at its root and run the commands below. With the source artifact, extract the archive, enter Podium-Air-PC and skip the first four commands.
+With the unpacked source artifact, open the Podium-Air-PC folder and skip the first five commands below. From this repository, run them from the root to get the static test fixtures from the same upstream revision. The desktop program itself lives in this folder.
 
 ```sh
-git clone https://github.com/TeamBitChord/BitChord-PC.git Podium-Air-PC
-cd Podium-Air-PC
-git checkout --detach 8d66c75b695f1b9fc340c89d3c8dd0fe41493ddc
-git apply ../pc/podium-air.patch && cp ../pc/README.md PODIUM-AIR.md
+git clone --filter=blob:none --no-checkout https://github.com/TeamBitChord/BitChord-PC.git .pc-test-data
+git -C .pc-test-data checkout 8d66c75b695f1b9fc340c89d3c8dd0fe41493ddc -- fixtures
+cp -R .pc-test-data/fixtures pc/
+cd pc
+test -f fixtures/karaoke-vectors.json
 pnpm install --frozen-lockfile
 pnpm --dir desktop icon
 pnpm test
@@ -38,4 +39,4 @@ Future PC updates use stable tags of the form `desktop-v2.0.0`. Each release nee
 
 ## Credits
 
-BitChord for PC by Kushagra Singh and contributors. Podium Air modifications by Prem Das (Kaizen) include application identity, artwork, local paths, release filtering and version-pinned model downloads. This independent project retains the upstream GNU GPL v3 license, source and third-party notices. See LICENSE, the upstream README and app/src/playback/automix/LICENSE in the source package.
+BitChord for PC by Kushagra Singh and contributors. Podium Air modifications by Prem Das (Kaizen) include application identity, artwork, local paths, release filtering and version-pinned model downloads. This independent project retains the upstream GNU GPL v3 license, source and third-party notices. See LICENSE, the [upstream README](https://github.com/TeamBitChord/BitChord-PC/blob/v1.12/README.md) and app/src/playback/automix/LICENSE in the source package.

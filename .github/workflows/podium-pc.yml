@@ -26,18 +26,19 @@ jobs:
         with:
           repository: TeamBitChord/BitChord-PC
           ref: 8d66c75b695f1b9fc340c89d3c8dd0fe41493ddc # v1.12
-          path: upstream
+          path: test-data
+          sparse-checkout: fixtures
           persist-credentials: false
-      - name: Prepare complete Podium Air desktop project
-        working-directory: upstream
+      - name: Prepare editable Podium Air desktop project
         run: |
           set -euo pipefail
-          git apply --index ../pc/podium-air.patch
-          cp ../pc/README.md PODIUM-AIR.md
-          git add PODIUM-AIR.md
-          git diff --cached --check
-          test -f app/public/podium-banner.svg
-          git archive --format=tar.gz --prefix=Podium-Air-PC/ -o ../Podium-Air-PC-2.0.0-beta.1-source.tar.gz "$(git write-tree)"
+          test ! -e pc/desktop/build/installer.nsh
+          test -s pc/app/public/podium-banner.svg
+          test -s pc/desktop/native/wasapi_exclusive.cpp
+          test -s test-data/fixtures/karaoke-vectors.json
+          git archive --prefix=Podium-Air-PC/ HEAD:pc | tar -xf -
+          cp -R test-data/fixtures Podium-Air-PC/
+          tar -czf Podium-Air-PC-2.0.0-beta.1-source.tar.gz Podium-Air-PC
       - uses: actions/upload-artifact@v4
         with:
           name: Podium-Air-PC-source
@@ -52,7 +53,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, target: win, platform: Windows }
-          - { os: macos-latest, target: mac, platform: macOS }
+          - { os: macos-15, target: mac, platform: macOS }
           - { os: ubuntu-latest, target: linux, platform: Linux }
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
@@ -96,6 +97,7 @@ jobs:
           test -s desktop/out/main.cjs
           test -s desktop/out/preload.cjs
           test -s desktop/build/tray.png
+          test ! -e desktop/build/installer.nsh
           if [ "${{ matrix.target }}" = win ]; then test -s desktop/out/wasapi_exclusive.node; fi
       - name: Make desktop installers without publishing
         working-directory: desktop
