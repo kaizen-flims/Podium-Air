@@ -1,0 +1,198 @@
+name: Build and release Podium Air PC
+on:
+  push:
+    branches: [feature/podium-air-pc-v1.12, main]
+    paths:
+      - 'pc/**'
+      - '.github/workflows/podium-pc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: podium-air-pc-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: pc
+      - uses: actions/checkout@v4
+        with:
+          repository: TeamBitChord/BitChord-PC
+          ref: 8d66c75b695f1b9fc340c89d3c8dd0fe41493ddc # v1.12
+          path: test-data
+          sparse-checkout: fixtures
+          persist-credentials: false
+      - name: Prepare editable Podium Air desktop project
+        run: |
+          set -euo pipefail
+          test ! -e pc/desktop/build/installer.nsh
+          test "$(node -p "require('./pc/desktop/package.json').version")" = "2.0.0"
+          test -s pc/app/public/podium-banner.svg
+          test -s pc/desktop/native/wasapi_exclusive.cpp
+          test -s test-data/fixtures/karaoke-vectors.json
+          git archive --prefix=Podium-Air-PC/ HEAD:pc | tar -xf -
+          cp -R test-data/fixtures Podium-Air-PC/
+          tar -czf Podium-Air-PC-2.0.0-source.tar.gz Podium-Air-PC
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Podium-Air-PC-source
+          path: Podium-Air-PC-*-source.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  desktop:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: win, platform: Windows }
+          - { os: macos-latest, target: mac, platform: macOS }
+          - { os: ubuntu-latest, target: linux, platform: Linux }
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-PC-source
+      - name: Open verified source
+        run: tar -xzf Podium-Air-PC-2.0.0-source.tar.gz --strip-components=1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate Podium Air launcher and tray icons
+        run: pnpm --dir desktop icon
+      - name: Typecheck
+        run: |
+          pnpm --filter @bitchord/desktop typecheck
+          pnpm --filter @bitchord/app typecheck
+      - name: Test the player, renderer and desktop integration
+        if: matrix.target == 'linux'
+        run: pnpm test
+      - name: Install Windows audio build headers
+        if: matrix.target == 'win'
+        run: npx --yes node-gyp install
+      - name: Build desktop application
+        env:
+          VITE_PARTY_SERVER_URL: ${{ vars.VITE_PARTY_SERVER_URL || 'https://bitchord-listen-together.onrender.com' }}
+          VITE_ANDROID_APP_URL: https://podiumair.pages.dev/#download
+          BITCHORD_ADDON_AUTH_URL: ${{ vars.BITCHORD_ADDON_AUTH_URL }}
+        run: |
+          pnpm --filter @bitchord/desktop build:app
+          grep -Fq '<title>Podium Air</title>' desktop/renderer/index.html
+          grep -Fq 'kaizen-flims/Podium-Air' desktop/out/main.cjs
+          test -s desktop/out/main.cjs
+          test -s desktop/out/preload.cjs
+          test -s desktop/build/tray.png
+          test ! -e desktop/build/installer.nsh
+          if [ "${{ matrix.target }}" = win ]; then test -s desktop/out/wasapi_exclusive.node; fi
+      - name: Make desktop installers without publishing
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder --${{ matrix.target }} --publish never
+      - name: Check installer list and record hashes
+        working-directory: desktop/release
+        run: |
+          set -euo pipefail
+          case "${{ matrix.target }}" in
+            win) names=(Podium-Air-*-win-x64.exe) ;;
+            mac) names=(Podium-Air-*-mac-arm64.dmg Podium-Air-*-mac-x64.dmg) ;;
+            linux) names=(Podium-Air-*-linux-x86_64.AppImage Podium-Air-*-linux-amd64.deb) ;;
+          esac
+          for name in "${names[@]}"; do
+            test -s "$name"
+            node -e "const fs=require('node:fs'); const f=process.argv[1];console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')+'  '+f)" "$name"
+          done | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Podium-Air-PC-${{ matrix.platform }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish one verified desktop release
+    needs: desktop
+    if: github.ref == 'refs/heads/main' && github.repository == 'kaizen-flims/Podium-Air'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: desktop-v2.0.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: pc
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Podium-Air-PC-*
+          path: artifacts
+      - name: Verify five installers, source and checksums
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for platform in Windows macOS Linux; do
+            dir="artifacts/Podium-Air-PC-$platform"
+            (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+            find "$dir" -type f ! -name SHA256SUMS.txt -exec cp '{}' dist/ \;
+          done
+          cp artifacts/Podium-Air-PC-source/Podium-Air-PC-2.0.0-source.tar.gz dist/
+          cd dist
+          names=(Podium-Air-2.0.0-{win-x64.exe,mac-arm64.dmg,mac-x64.dmg,linux-x86_64.AppImage,linux-amd64.deb} Podium-Air-PC-2.0.0-source.tar.gz)
+          test "$(find . -type f | wc -l)" -eq 6
+          for f in "${names[@]}"; do test -s "$f"; done
+          sha256sum "${names[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Stage, check and publish without replacing Android latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/existing"; then
+            if grep -qx false "$RUNNER_TEMP/existing"; then
+              echo "Desktop release already published. Existing assets are unchanged."
+              exit 0
+            fi
+            test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --draft --target "$GITHUB_SHA" --title "Podium Air PC 2.0.0" --notes-file pc/CHANGELOG.md --latest=false
+          fi
+          id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" > "$RUNNER_TEMP/uploaded.json"
+          python3 - "$RUNNER_TEMP/uploaded.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          rows = json.loads(Path(sys.argv[1]).read_text())
+          assets = {i['name']: i for i in rows}
+          files = list(Path('dist').iterdir())
+          assert len(rows) == len(files) == 7
+          for f in files:
+              a = assets[f.name]
+              assert a['state'] == 'uploaded' and a['size'] == f.stat().st_size
+              with f.open('rb') as src:
+                  assert a['digest'] == 'sha256:' + hashlib.file_digest(src, 'sha256').hexdigest()
+          PY
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=false -f make_latest=false --jq .html_url
