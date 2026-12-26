@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podium_share_local">Using a cover style until matching motion artwork is available.</string>
+    <string name="podium_share_image">Using a still cover style for this image.</string>
+</resources>
