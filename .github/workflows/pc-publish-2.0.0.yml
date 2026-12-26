@@ -1,0 +1,106 @@
+name: Publish Podium Air PC 2.0.0 from verified platform builds
+on:
+  push:
+    branches: [build/publish-pc-2.0.0]
+    paths: [.github/workflows/pc-publish-2.0.0.yml]
+concurrency: publish-podium-air-pc-2-0-0
+permissions:
+  contents: read
+jobs:
+  publish:
+    name: Publish all five desktop installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: desktop-v2.0.0
+      SOURCE_SHA: 34f5c7489ddf19da97a111d8dc7feb629e2d3a9f
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+          sparse-checkout: pc
+      - name: Validate the source and both completed build jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51956224811/jobs" > /tmp/primary.json
+          jq -e --arg sha "$SOURCE_SHA" '[.jobs[] | select(.head_sha == $sha and .conclusion == "success") | .name] | contains(["Build Windows", "Build Linux", "source"])' /tmp/primary.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51957071231" --jq '.head_sha + " " + .conclusion' | grep -Fx 'b57c0e97e3ff5fa40345f7acd1065093c5d3486d success'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 51956224811
+          github-token: ${{ github.token }}
+          pattern: Podium-Air-PC-*
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 51957071231
+          github-token: ${{ github.token }}
+          name: Podium-Air-PC-macOS
+          path: artifacts/Podium-Air-PC-macOS
+      - name: Verify five installers, source and checksums
+        run: |
+          set -euo pipefail
+          mkdir dist
+          for platform in Windows macOS Linux; do
+            dir="artifacts/Podium-Air-PC-$platform"
+            (cd "$dir" && sha256sum -c SHA256SUMS.txt)
+            find "$dir" -type f ! -name SHA256SUMS.txt -exec cp '{}' dist/ \;
+          done
+          cp artifacts/Podium-Air-PC-source/Podium-Air-PC-2.0.0-source.tar.gz dist/
+          cd dist
+          names=(Podium-Air-2.0.0-{win-x64.exe,mac-arm64.dmg,mac-x64.dmg,linux-x86_64.AppImage,linux-amd64.deb} Podium-Air-PC-2.0.0-source.tar.gz)
+          test "$(find . -type f | wc -l)" -eq 6
+          for f in "${names[@]}"; do test -s "$f"; done
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, tarfile
+          for dmg in Path('.').glob('*.dmg'):
+              with dmg.open('rb') as f:
+                  f.seek(-512, 2)
+                  assert f.read(4) == b'koly', dmg.name
+          assert next(Path('.').glob('*.exe')).open('rb').read(2) == b'MZ'
+          assert next(Path('.').glob('*.AppImage')).open('rb').read(4) == b'\x7fELF'
+          with tarfile.open('Podium-Air-PC-2.0.0-source.tar.gz') as src:
+              assert json.load(src.extractfile('Podium-Air-PC/desktop/package.json'))['version'] == '2.0.0'
+              assert 'Podium-Air-PC/desktop/build/installer.nsh' not in src.getnames()
+          PY
+          dpkg-deb -f Podium-Air-2.0.0-linux-amd64.deb Package Version Architecture
+          sha256sum "${names[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Stage, check and publish without replacing Android latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/existing"; then
+            if grep -qx false "$RUNNER_TEMP/existing"; then
+              echo "Desktop release already published. Existing assets are unchanged."
+              exit 0
+            fi
+            test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$SOURCE_SHA"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --draft --target "$SOURCE_SHA" --title "Podium Air PC 2.0.0" --notes-file pc/CHANGELOG.md --latest=false
+          fi
+          api=$(gh release view "$TAG" --json apiUrl --jq .apiUrl)
+          id=${api##*/}
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" > "$RUNNER_TEMP/uploaded.json"
+          python3 - "$RUNNER_TEMP/uploaded.json" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          rows = json.loads(Path(sys.argv[1]).read_text())
+          assets = {i['name']: i for i in rows}
+          files = list(Path('dist').iterdir())
+          assert len(rows) == len(files) == 7
+          for f in files:
+              a = assets[f.name]
+              assert a['state'] == 'uploaded' and a['size'] == f.stat().st_size
+              with f.open('rb') as src:
+                  assert a['digest'] == 'sha256:' + hashlib.file_digest(src, 'sha256').hexdigest()
+          PY
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=false -f make_latest=false --jq .html_url
