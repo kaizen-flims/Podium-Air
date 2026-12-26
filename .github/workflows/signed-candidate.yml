@@ -6,6 +6,7 @@ on:
     paths: [".github/workflows/signed-candidate.yml"]
   workflow_dispatch:
 
+# Podium Air 2.3.0 includes the complete BitChord v1.12 phone and Wear OS source at 115cde8.
 # Test the in-place upgrade with the official identity. Keep the public updater on stable.
 permissions:
   contents: read
@@ -14,9 +15,9 @@ jobs:
   build:
     name: Build signed Android APK
     if: github.ref == 'refs/heads/main'
-    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@ea5b6e9785817607c5c61d72ad5f83040ef23682
+    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@c8e75771b3b990427a8f1da12164c5e2898ce039
     with:
-      build_ref: ea5b6e9785817607c5c61d72ad5f83040ef23682
+      build_ref: c8e75771b3b990427a8f1da12164c5e2898ce039
     secrets:
       PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
       PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
