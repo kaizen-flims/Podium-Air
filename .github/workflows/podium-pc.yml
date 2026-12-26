@@ -1,0 +1,128 @@
+name: Podium Air PC candidate
+on:
+  push:
+    branches: [feature/podium-air-pc-v1.12, main]
+    paths:
+      - 'pc/**'
+      - '.github/workflows/podium-pc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: podium-air-pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: pc
+      - uses: actions/checkout@v4
+        with:
+          repository: TeamBitChord/BitChord-PC
+          ref: 8d66c75b695f1b9fc340c89d3c8dd0fe41493ddc # v1.12
+          path: upstream
+          persist-credentials: false
+      - name: Prepare complete Podium Air desktop project
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          git apply --index ../pc/podium-air.patch
+          cp ../pc/README.md PODIUM-AIR.md
+          git add PODIUM-AIR.md
+          git diff --cached --check
+          test -f app/public/podium-banner.svg
+          git archive --format=tar.gz --prefix=Podium-Air-PC/ -o ../Podium-Air-PC-2.0.0-beta.1-source.tar.gz "$(git write-tree)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Podium-Air-PC-source
+          path: Podium-Air-PC-*-source.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  desktop:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: win, platform: Windows }
+          - { os: macos-latest, target: mac, platform: macOS }
+          - { os: ubuntu-latest, target: linux, platform: Linux }
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-PC-source
+      - name: Open verified source
+        run: tar -xzf Podium-Air-PC-2.0.0-beta.1-source.tar.gz --strip-components=1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate Podium Air launcher and tray icons
+        run: pnpm --dir desktop icon
+      - name: Typecheck
+        run: |
+          pnpm --filter @bitchord/desktop typecheck
+          pnpm --filter @bitchord/app typecheck
+      - name: Test the player, renderer and desktop integration
+        if: matrix.target == 'linux'
+        run: pnpm test
+      - name: Install Windows audio build headers
+        if: matrix.target == 'win'
+        run: npx --yes node-gyp install
+      - name: Build desktop application
+        env:
+          VITE_PARTY_SERVER_URL: ${{ vars.VITE_PARTY_SERVER_URL || 'https://bitchord-listen-together.onrender.com' }}
+          VITE_ANDROID_APP_URL: https://podium-air-website.pages.dev/#download
+          BITCHORD_ADDON_AUTH_URL: ${{ vars.BITCHORD_ADDON_AUTH_URL }}
+        run: |
+          pnpm --filter @bitchord/desktop build:app
+          grep -Fq '<title>Podium Air</title>' desktop/renderer/index.html
+          grep -Fq 'kaizen-flims/Podium-Air' desktop/out/main.cjs
+          test -s desktop/out/main.cjs
+          test -s desktop/out/preload.cjs
+          test -s desktop/build/tray.png
+          if [ "${{ matrix.target }}" = win ]; then test -s desktop/out/wasapi_exclusive.node; fi
+      - name: Make desktop installers without publishing
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder --${{ matrix.target }} --publish never
+      - name: Check installer list and record hashes
+        working-directory: desktop/release
+        run: |
+          set -euo pipefail
+          case "${{ matrix.target }}" in
+            win) names=(Podium-Air-*-win-x64.exe) ;;
+            mac) names=(Podium-Air-*-mac-arm64.dmg Podium-Air-*-mac-x64.dmg) ;;
+            linux) names=(Podium-Air-*-linux-x86_64.AppImage Podium-Air-*-linux-amd64.deb) ;;
+          esac
+          for name in "${names[@]}"; do
+            test -s "$name"
+            node -e "const fs=require('node:fs'); const f=process.argv[1];console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')+'  '+f)" "$name"
+          done | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Podium-Air-PC-${{ matrix.platform }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
