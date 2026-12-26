@@ -1,0 +1,89 @@
+name: Verify Podium Air PC 2.0.0 on Intel Mac
+on:
+  push:
+    branches: [build/pc-2.0.0-mac-intel]
+    paths: [.github/workflows/pc-mac-intel.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-15-intel, target: mac, platform: macOS }
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-PC-source
+          run-id: 51956224811
+          github-token: ${{ github.token }}
+      - name: Open verified source
+        run: tar -xzf Podium-Air-PC-2.0.0-source.tar.gz --strip-components=1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate Podium Air launcher and tray icons
+        run: pnpm --dir desktop icon
+      - name: Typecheck
+        run: |
+          pnpm --filter @bitchord/desktop typecheck
+          pnpm --filter @bitchord/app typecheck
+      - name: Test the player, renderer and desktop integration
+        if: matrix.target == 'linux'
+        run: pnpm test
+      - name: Install Windows audio build headers
+        if: matrix.target == 'win'
+        run: npx --yes node-gyp install
+      - name: Build desktop application
+        env:
+          VITE_PARTY_SERVER_URL: ${{ vars.VITE_PARTY_SERVER_URL || 'https://bitchord-listen-together.onrender.com' }}
+          VITE_ANDROID_APP_URL: https://podiumair.pages.dev/#download
+          BITCHORD_ADDON_AUTH_URL: ${{ vars.BITCHORD_ADDON_AUTH_URL }}
+        run: |
+          pnpm --filter @bitchord/desktop build:app
+          grep -Fq '<title>Podium Air</title>' desktop/renderer/index.html
+          grep -Fq 'kaizen-flims/Podium-Air' desktop/out/main.cjs
+          test -s desktop/out/main.cjs
+          test -s desktop/out/preload.cjs
+          test -s desktop/build/tray.png
+          test ! -e desktop/build/installer.nsh
+          if [ "${{ matrix.target }}" = win ]; then test -s desktop/out/wasapi_exclusive.node; fi
+      - name: Make desktop installers without publishing
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: pnpm exec electron-builder --${{ matrix.target }} --publish never
+      - name: Check installer list and record hashes
+        working-directory: desktop/release
+        run: |
+          set -euo pipefail
+          case "${{ matrix.target }}" in
+            win) names=(Podium-Air-*-win-x64.exe) ;;
+            mac) names=(Podium-Air-*-mac-arm64.dmg Podium-Air-*-mac-x64.dmg) ;;
+            linux) names=(Podium-Air-*-linux-x86_64.AppImage Podium-Air-*-linux-amd64.deb) ;;
+          esac
+          for name in "${names[@]}"; do
+            test -s "$name"
+            node -e "const fs=require('node:fs'); const f=process.argv[1];console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')+'  '+f)" "$name"
+          done | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Podium-Air-PC-${{ matrix.platform }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
