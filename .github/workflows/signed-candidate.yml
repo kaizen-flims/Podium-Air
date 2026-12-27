@@ -14,9 +14,9 @@ jobs:
   build:
     name: Build signed Android APK
     if: github.ref == 'refs/heads/build/android-2.4.0-glass-2027'
-    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@b480e69211379d7bd7ce8501f396bc94899a06ee
+    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@75748352d95f5a7c1345e4ef5ebb5038800694b0
     with:
-      build_ref: b480e69211379d7bd7ce8501f396bc94899a06ee
+      build_ref: 75748352d95f5a7c1345e4ef5ebb5038800694b0
     secrets:
       PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
       PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
