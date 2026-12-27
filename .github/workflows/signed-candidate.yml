@@ -1,8 +1,8 @@
-name: Build signed Podium Air 2.3.1 APK only
+name: Build signed Podium Air 2.4.0 APK only
 
 on:
   push:
-    branches: [build/android-2.3.1-audio-tools]
+    branches: [build/android-2.4.0-glass-2027]
     paths: [".github/workflows/signed-candidate.yml"]
   workflow_dispatch:
 
@@ -13,10 +13,10 @@ permissions:
 jobs:
   build:
     name: Build signed Android APK
-    if: github.ref == 'refs/heads/build/android-2.3.1-audio-tools'
-    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@394fcdf96c1ab09a24aaf29e9bee5f93108d4e97
+    if: github.ref == 'refs/heads/build/android-2.4.0-glass-2027'
+    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@b480e69211379d7bd7ce8501f396bc94899a06ee
     with:
-      build_ref: 394fcdf96c1ab09a24aaf29e9bee5f93108d4e97
+      build_ref: b480e69211379d7bd7ce8501f396bc94899a06ee
     secrets:
       PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
       PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
