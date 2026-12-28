@@ -41,7 +41,7 @@ def point(node):
 
 def find(nodes, *labels):
     names = {x.casefold() for x in labels}
-    return next((n for n in nodes if any(n.get(k, '').strip().casefold() in names
+    return next((n for n in sorted(nodes, key=lambda item: point(item)[1], reverse=True) if any(n.get(k, '').strip().casefold() in names
                  for k in ('text', 'content-desc'))), None)
 
 
@@ -62,14 +62,17 @@ shell('svc', 'wifi', 'disable')
 shell('svc', 'data', 'disable')
 shell('input', 'keyevent', 'KEYCODE_WAKEUP')
 shell('wm', 'dismiss-keyguard')
-shell('wm', 'size', '720x1600')
-shell('wm', 'density', '320')
+shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '0')
+shell('settings', 'put', 'system', 'screen_off_timeout', '1800000')
+shell('wm', 'size', '540x1200')
+shell('wm', 'density', '240')
 adb('install', '-r', 'Podium-Air-v2.4.2.apk', timeout=90)
 shell('monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
 time.sleep(6)
 pid = shell('pidof', PACKAGE).split()[0]
 for pass_number in range(8):
     nodes = tree()
+    print([(n.get("class","").split(".")[-1], n.get("text") or n.get("content-desc"), n["bounds"]) for n in nodes if n.get("text") or n.get("content-desc") or n.get("class")=="android.widget.EditText"][-14:], flush=True)
     snapshot('screen-' + str(pass_number))
     dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
     field = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
@@ -78,13 +81,14 @@ for pass_number in range(8):
     elif find(nodes, 'Skip sign in', 'Skip for now', 'Continue without an account'):
         tap(find(nodes, 'Skip sign in', 'Skip for now', 'Continue without an account'))
     elif field and find(nodes, 'Next'):
+        print('name entry', point(field), 'next', point(find(nodes, 'Next')), flush=True)
         tap(field)
-        shell('input', 'text', 'Preview')
+        shell('input', 'keyevent', 'KEYCODE_P')
         time.sleep(.5)
         if 'mInputShown=true' in shell('dumpsys', 'input_method'):
             shell('input', 'keyevent', 'KEYCODE_BACK')
             time.sleep(.75)
-        tap(find(tree(), 'Next'))
+        tap(find(nodes, 'Next'))
     elif find(nodes, 'Home') and find(nodes, 'Library'):
         break
     else:
@@ -97,7 +101,7 @@ snapshot('dock-home')
 home = point(find(nodes, 'Home'))
 library = point(find(nodes, 'Library'))
 print('Tab centres', home, library)
-assert home != library and min(home[1], library[1]) > 1040
+assert home != library and min(home[1], library[1]) > 800
 tap(find(nodes, 'Library'))
 alive()
 snapshot('dock-library')
