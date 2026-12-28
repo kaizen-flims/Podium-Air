@@ -48,7 +48,7 @@ def find(nodes, *labels):
 def tap(node):
     assert node is not None
     shell('input', 'tap', *point(node))
-    time.sleep(1.4)
+    time.sleep(2.1)
 
 
 def alive():
@@ -67,39 +67,30 @@ shell('settings', 'put', 'system', 'screen_off_timeout', '1800000')
 shell('wm', 'size', '540x1200')
 shell('wm', 'density', '240')
 adb('install', '-r', 'Podium-Air-v2.4.2.apk', timeout=90)
-# Fixture for a returning, signed-out listener. Only the optional welcome
-# and glass display preference are populated. Refuse an existing profile.
-assert shell('getprop', 'ro.kernel.qemu') == '1'
-assert shell('getprop', 'ro.debuggable') == '1'
-adb('root')
-adb('wait-for-device')
-assert shell('id', '-u') == '0'
-base = '/data/user/0/' + PACKAGE
-owner = shell('stat', '-c', '%u', base)
-assert owner.isdigit() and int(owner) >= 10000
-folder = base + '/shared_prefs'
-config = folder + '/bitchord_settings.xml'
-shell('test', '!', '-e', config)
-Path('listener.xml').write_text('<map><boolean name="onboarding_complete" value="true" /><boolean name="liquid_glass" value="true" /></map>')
-shell('mkdir', '-p', folder)
-adb('push', 'listener.xml', config)
-shell('chown', owner + ':' + owner, folder, config)
-shell('chmod', '700', folder)
-shell('chmod', '600', config)
-shell('restorecon', '-R', folder)
-adb('unroot')
-adb('wait-for-device')
 shell('monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
 time.sleep(8)
 snapshot("fresh")
 pid = shell('pidof', PACKAGE).split()[0]
-for pass_number in range(4):
+for pass_number in range(7):
     nodes = tree()
     print([(n.get("class","").split(".")[-1], n.get("text") or n.get("content-desc"), n["bounds"]) for n in nodes if n.get("text") or n.get("content-desc") or n.get("class")=="android.widget.EditText"][-14:], flush=True)
     snapshot('screen-' + str(pass_number))
     dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
+    edit = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
     if dismiss:
         tap(dismiss)
+    elif find(nodes, 'Skip sign in'):
+        tap(find(nodes, 'Skip sign in'))
+    elif edit and find(nodes, 'Next'):
+        tap(edit)
+        shell('input', 'keyevent', 'KEYCODE_P')
+        time.sleep(1)
+        if 'mInputShown=true' in shell('dumpsys', 'input_method'):
+            shell('input', 'keyevent', 'KEYCODE_BACK')
+            time.sleep(1)
+        snapshot('named')
+        tap(find(tree(), 'Next'))
+        time.sleep(2)
     elif find(nodes, 'Home') and find(nodes, 'Library'):
         break
     else:
@@ -115,13 +106,19 @@ print('Tab centres', home, library)
 assert home != library and min(home[1], library[1]) > 800
 tap(find(nodes, 'Library'))
 alive()
+time.sleep(1.8)
 snapshot('dock-library')
 drag = subprocess.Popen(['adb', 'shell', 'input', 'swipe', *map(str, library), *map(str, home), '1600'])
 time.sleep(.85)
 snapshot('dock-drag')
 assert drag.wait(timeout=10) == 0
-time.sleep(1.8)
+time.sleep(4)
 alive()
 snapshot('dock-landed')
 assert find(tree(), 'Home'), 'Dock disappeared'
+# Look at the account popover on this empty, local-only profile.
+shell('input', 'tap', 482, 231)
+time.sleep(3)
+snapshot('account-popover')
+alive()
 print('Offline cold launch, tab tap, hold, drag and release completed with the same foreground process.')
