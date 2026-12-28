@@ -37,20 +37,31 @@ jobs:
           sdkmanager --install "emulator" "platform-tools" "$api" > "$RUNNER_TEMP/sdk-install.txt"
           echo no | avdmanager create avd -f -n glass -k "$api" -d pixel_6
           adb start-server
-          nohup emulator -avd glass -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 2 -camera-back none -camera-front none >"$RUNNER_TEMP/avd.log" 2>&1 </dev/null &
-          for i in {1..100}; do
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then exit 0; fi
-            sleep 2
+          emulator -version
+          emulator -accel-check
+          emulator -list-avds
+          for gpu in swiftshader auto; do
+            nohup "$ANDROID_HOME/emulator/emulator" -avd glass -no-window -noaudio -no-boot-anim -no-snapshot -gpu "$gpu" -memory 3072 -cores 2 >"$RUNNER_TEMP/avd.log" 2>&1 </dev/null &
+            pid=$!
+            for i in {1..85}; do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
+                echo "Phone booted using $gpu"
+                exit 0
+              fi
+              sleep 2
+            done
+            tail -45 "$RUNNER_TEMP/avd.log"
+            if kill -0 "$pid" 2>/dev/null; then exit 1; fi
           done
-          tail -30 "$RUNNER_TEMP/avd.log"
           exit 1
       - name: Open the app and interact with the dock offline
         run: python3 tests/dock_check.py
       - name: Collect crash diagnostics
         if: failure()
         run: |
-          adb logcat -d -b crash | tail -60
-          adb exec-out screencap -p > last-screen.png
+          timeout 6 adb logcat -d -b crash | tail -60 || true
+          timeout 6 adb exec-out screencap -p > last-screen.png || rm -f last-screen.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
