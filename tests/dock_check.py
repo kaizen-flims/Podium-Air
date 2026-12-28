@@ -67,28 +67,39 @@ shell('settings', 'put', 'system', 'screen_off_timeout', '1800000')
 shell('wm', 'size', '540x1200')
 shell('wm', 'density', '240')
 adb('install', '-r', 'Podium-Air-v2.4.2.apk', timeout=90)
+# Fixture for a returning, signed-out listener. Only the optional welcome
+# and glass display preference are populated. Refuse an existing profile.
+assert shell('getprop', 'ro.kernel.qemu') == '1'
+assert shell('getprop', 'ro.debuggable') == '1'
+adb('root')
+adb('wait-for-device')
+assert shell('id', '-u') == '0'
+base = '/data/user/0/' + PACKAGE
+owner = shell('stat', '-c', '%u', base)
+assert owner.isdigit() and int(owner) >= 10000
+folder = base + '/shared_prefs'
+config = folder + '/bitchord_settings.xml'
+shell('test', '!', '-e', config)
+Path('listener.xml').write_text('<map><boolean name="onboarding_complete" value="true" /><boolean name="liquid_glass" value="true" /></map>')
+shell('mkdir', '-p', folder)
+adb('push', 'listener.xml', config)
+shell('chown', owner + ':' + owner, folder, config)
+shell('chmod', '700', folder)
+shell('chmod', '600', config)
+shell('restorecon', '-R', folder)
+adb('unroot')
+adb('wait-for-device')
 shell('monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
-time.sleep(6)
+time.sleep(8)
+snapshot("fresh")
 pid = shell('pidof', PACKAGE).split()[0]
-for pass_number in range(8):
+for pass_number in range(4):
     nodes = tree()
     print([(n.get("class","").split(".")[-1], n.get("text") or n.get("content-desc"), n["bounds"]) for n in nodes if n.get("text") or n.get("content-desc") or n.get("class")=="android.widget.EditText"][-14:], flush=True)
     snapshot('screen-' + str(pass_number))
     dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
-    field = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
     if dismiss:
         tap(dismiss)
-    elif find(nodes, 'Skip sign in', 'Skip for now', 'Continue without an account'):
-        tap(find(nodes, 'Skip sign in', 'Skip for now', 'Continue without an account'))
-    elif field and find(nodes, 'Next'):
-        print('name entry', point(field), 'next', point(find(nodes, 'Next')), flush=True)
-        tap(field)
-        shell('input', 'keyevent', 'KEYCODE_P')
-        time.sleep(.5)
-        if 'mInputShown=true' in shell('dumpsys', 'input_method'):
-            shell('input', 'keyevent', 'KEYCODE_BACK')
-            time.sleep(.75)
-        tap(find(nodes, 'Next'))
     elif find(nodes, 'Home') and find(nodes, 'Library'):
         break
     else:

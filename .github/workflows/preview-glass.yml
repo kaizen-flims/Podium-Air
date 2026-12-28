@@ -43,12 +43,14 @@ jobs:
           test -s "$ANDROID_AVD_HOME/glass.avd/config.ini"
           printf 'avd.ini.encoding=UTF-8\npath=%s/glass.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/glass.ini"
           sed -i '/^hw.keyboard *[=]/d' "$ANDROID_AVD_HOME/glass.avd/config.ini"
-          echo 'hw.keyboard=yes' >> "$ANDROID_AVD_HOME/glass.avd/config.ini"
+          c="$ANDROID_AVD_HOME/glass.avd/config.ini"
+          sed -i '/^hw.lcd.width/d; /^hw.lcd.height/d; /^hw.lcd.density/d' "$c"
+          printf 'hw.keyboard=yes\nhw.lcd.width=540\nhw.lcd.height=1200\nhw.lcd.density=240\n' >> "$c"
           adb start-server
           emulator -version
           emulator -accel-check
           emulator -list-avds
-          for gpu in swiftshader auto; do
+          for gpu in swiftshader_indirect swiftshader; do
             nohup "$ANDROID_HOME/emulator/emulator" -avd glass -no-window -noaudio -no-boot-anim -no-snapshot -gpu "$gpu" -memory 4096 -cores 3 -feature -Vulkan >"$RUNNER_TEMP/avd.log" 2>&1 </dev/null &
             pid=$!
             for i in {1..85}; do
