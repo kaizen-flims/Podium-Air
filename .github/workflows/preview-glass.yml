@@ -37,7 +37,11 @@ jobs:
           fi
           api="system-images;android-35;google_apis;x86_64"
           sdkmanager --install "emulator" "platform-tools" "$api" > "$RUNNER_TEMP/sdk-install.txt"
-          echo no | avdmanager create avd -f -n glass -k "$api" -d pixel_6
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n glass -k "$api" -d pixel_6 -p "$ANDROID_AVD_HOME/glass.avd"
+          test -s "$ANDROID_AVD_HOME/glass.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/glass.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/glass.ini"
           adb start-server
           emulator -version
           emulator -accel-check
