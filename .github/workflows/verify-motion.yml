@@ -1,0 +1,97 @@
+name: Podium Air 2.4.4 animation preference on Android 15
+on:
+  push:
+    branches: [check/android-2.4.4-dock]
+    paths: ['.github/workflows/verify-motion.yml', 'tests/reduced_motion.py']
+
+# Disposable AVD. Only download the prebuilt candidate. No signing keys or deployment.
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tests
+      - name: Install emulator and start empty phone
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-pil libpulse0 libxcb-cursor0 libxkbcommon-x11-0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2t64 libxss1 libxi6 libxcursor1 libxfixes3 libxrender1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then
+            sudo setfacl -m "u:$(whoami):rw" /dev/kvm
+          fi
+          api="system-images;android-35;google_apis;x86_64"
+          sdkmanager --install "emulator" "platform-tools" "$api" > "$RUNNER_TEMP/sdk-install.txt"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n glass -k "$api" -d pixel_6 -p "$ANDROID_AVD_HOME/glass.avd"
+          test -s "$ANDROID_AVD_HOME/glass.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/glass.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/glass.ini"
+          sed -i '/^hw.keyboard *[=]/d' "$ANDROID_AVD_HOME/glass.avd/config.ini"
+          c="$ANDROID_AVD_HOME/glass.avd/config.ini"
+          sed -i '/^hw.lcd.width/d; /^hw.lcd.height/d; /^hw.lcd.density/d' "$c"
+          printf 'hw.keyboard=yes\nhw.lcd.width=540\nhw.lcd.height=1200\nhw.lcd.density=240\n' >> "$c"
+          adb start-server
+          emulator -version
+          emulator -accel-check
+          emulator -list-avds
+          for gpu in swiftshader_indirect swiftshader; do
+            nohup "$ANDROID_HOME/emulator/emulator" -avd glass -no-window -noaudio -no-boot-anim -no-snapshot -gpu "$gpu" -memory 3072 -cores 2 -feature -Vulkan >"$RUNNER_TEMP/avd.log" 2>&1 </dev/null &
+            pid=$!
+            for i in {1..85}; do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
+                echo "Phone booted using $gpu"
+                sleep 25
+                exit 0
+              fi
+              sleep 2
+            done
+            tail -45 "$RUNNER_TEMP/avd.log"
+            if kill -0 "$pid" 2>/dev/null; then exit 1; fi
+          done
+          exit 1
+      - name: Await the signed theme build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..65}; do
+            state=$(gh run view 52595037599 --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.conclusion // .status' || true)
+            if [[ "$state" == "success" ]]; then exit 0; fi
+            if [[ "$state" =~ ^(failure|cancelled|skipped|timed_out)$ ]]; then exit 1; fi
+            sleep 15
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.4.4
+          run-id: 52595037599
+          github-token: ${{ github.token }}
+      - name: Verify reduced motion and independent custom icon settings
+        run: |
+          sha256sum Podium-Air-v2.4.4.apk
+          /usr/bin/python3 tests/reduced_motion.py
+      - name: Collect crash diagnostics
+        if: failure()
+        run: |
+          timeout 8 adb logcat -d -s PodiumPress AndroidRuntime AndroidRuntime:E | tail -60 || true
+          tail -15 "$RUNNER_TEMP/avd.log" || true
+          timeout 6 adb logcat -d -b crash | tail -60 || true
+          timeout 6 adb exec-out screencap -p > last-screen.png || rm -f last-screen.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Podium-Air-244-Motion
+          path: |
+            preview/*.png
+            preview/*.mp4
+            last-screen.png
+          retention-days: 7
