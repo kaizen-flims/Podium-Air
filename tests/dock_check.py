@@ -160,11 +160,13 @@ for pass_number in range(7):
         tap(edit)
         shell('input', 'keyevent', 'KEYCODE_P')
         time.sleep(1)
-        if 'mInputShown=true' in shell('dumpsys', 'input_method'):
-            shell('input', 'keyevent', 'KEYCODE_BACK')
-            time.sleep(1)
         snapshot('named')
-        tap(find(tree(), 'Next'))
+        named=tree()
+        if not find(named,'Next'):
+            shell('input', 'keyevent', 'KEYCODE_BACK')
+            time.sleep(1.4)
+            named=tree()
+        tap(find(named, 'Next'))
         time.sleep(2)
     elif find(nodes, 'Home') and find(nodes, 'Library'):
         break
