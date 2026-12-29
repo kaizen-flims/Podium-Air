@@ -124,12 +124,17 @@ shell('wm', 'size', '540x1200')
 shell('wm', 'density', '240')
 def onboard():
     global nodes
-    for pass_number in range(7):
+    for pass_number in range(13):
         nodes = tree()
         print([(n.get("class","").split(".")[-1], n.get("text") or n.get("content-desc"), n["bounds"]) for n in nodes if n.get("text") or n.get("content-desc") or n.get("class")=="android.widget.EditText"][-14:], flush=True)
         snapshot('screen-' + str(pass_number))
         dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
         edit = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
+        if find(nodes,'Wait') and find(nodes,'Close app'):
+            print("CHECK Original APK showed a slow-start prompt, waiting",flush=True)
+            tap(find(nodes,'Wait'))
+            time.sleep(6)
+            continue
         if dismiss:
             tap(dismiss)
         elif find(nodes, 'Skip sign in'):
