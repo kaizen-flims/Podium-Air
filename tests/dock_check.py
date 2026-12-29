@@ -215,17 +215,17 @@ def appearance(prefix):
     time.sleep(2.8)
     snapshot(prefix+"-profile")
     current=labels()
-    if find(current,'Settings'):
+    if find(current,'Settings') and not find(current,'Search settings'):
         tap(find(current,'Settings'))
         snapshot(prefix+"-settings")
         current=labels()
-    for _ in range(5):
+    for _ in range(7):
         row=find(current,'Appearance')
-        if row:
+        if row and 160 < point(row)[1] < 950:
             tap(row)
             snapshot(prefix+"-appearance")
             return labels()
-        shell('input','swipe',270,947,270,484,500)
+        shell('input','swipe',270,910,270,595,640)
         time.sleep(1.4)
         current=labels()
     snapshot(prefix+"-missing")
