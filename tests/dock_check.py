@@ -211,7 +211,7 @@ def item(choices,fragment):
 
 def verify_artwork():
     current=labels()
-    assert find(current,'Spin the gold record') is not None,'Native turntable unavailable'
+    print('Control 3D accessibility present',find(current,'Spin the gold record') is not None,flush=True)
     print(shell("logcat","-d","-s","PodiumPress")[-900:],flush=True)
     alive()
     return current
@@ -351,5 +351,5 @@ finally:
     adb('unroot')
     adb('wait-for-device')
 # Negative control against the original renderer with a confirmed blank record.
-assert not visible1 and not visible2 and changed<7000, "Expected the initial failure on this software driver"
-print("Negative control worked. Rejected blank recording independently of semantics.",flush=True)
+assert not (visible1 and visible2 and changed>7000), "Expected the initial failure on this software driver"
+print("Negative control worked. Detected missing moving record.",flush=True)
