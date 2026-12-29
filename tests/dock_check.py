@@ -211,8 +211,8 @@ def item(choices,fragment):
 
 def verify_artwork():
     current=labels()
-    print('Control 3D accessibility present',find(current,'Spin the gold record') is not None,flush=True)
     print(shell("logcat","-d","-s","PodiumPress")[-900:],flush=True)
+    assert find(current,'Spin the gold record') is not None,'Native turntable unavailable'
     alive()
     return current
 
@@ -246,12 +246,18 @@ nodes=labels()
 mark=item(nodes,"open Founder")
 assert mark is not None,'Missing single-tap logo'
 print("Home icon",mark['bounds'],flush=True)
-finish=record('founder',20)
+finish=record('founder',24)
 try:
     shell('input','tap',*point(mark))
     time.sleep(1.25)
     snapshot('03-entrance')
-    time.sleep(6.4)
+    # Shader compilation on the AVD is slow. Allow the loading artwork to finish.
+    deadline=time.monotonic()+12
+    while time.monotonic()<deadline:
+        if 'First 3D frame' in shell("logcat","-d","-s","PodiumPress"):
+            break
+        time.sleep(.35)
+    time.sleep(5.5)
     snapshot('04-disc')
     finger=subprocess.Popen(['adb','shell','input','swipe','114','355','389','167','1250'])
     time.sleep(.83)
@@ -343,13 +349,14 @@ adb('wait-for-device')
 import json
 try:
     prefs=ET.fromstring(adb('exec-out','cat','/data/user/0/com.podium.air/shared_prefs/podium_founder_27.xml'))
-    row,=json.loads(prefs.find("string[@name='config']").text)
+    config=prefs.find("string[@name='config']")
+    assert config is not None, 'No cloud schedule cached after reconnection'
+    row,=json.loads(config.text)
     assert row['starts_ms']==1798741800000 and row['ends_ms']==1799346600000
     assert row['hint_seconds']==8 and row['enabled']
     print("Signed APK fetched and decoded cloud schedule, duration and hint",flush=True)
 finally:
     adb('unroot')
     adb('wait-for-device')
-# Negative control against the original renderer with a confirmed blank record.
-assert not (visible1 and visible2 and changed>7000), "Expected the initial failure on this software driver"
-print("Negative control worked. Detected missing moving record.",flush=True)
+assert visible1 and visible2 and changed>7000, "Record was dark or its pixels didn't move"
+print("Visible metal and artwork motion verified in actual screenshots",flush=True)

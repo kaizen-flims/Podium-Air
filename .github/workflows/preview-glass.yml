@@ -1,4 +1,4 @@
-name: Podium Air 2.4.3 regression check on Android 15
+name: Podium Air 2.4.3 visual QA on Android 15
 on:
   push:
     branches: [check/android-2.4.3-founder]
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Podium-Air-v2.4.3
-          run-id: 52497538944
+          run-id: 52502319751
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
@@ -31,7 +31,7 @@ jobs:
       - name: Confirm previous version for upgrade
         run: echo '39d6be80ed4b7d642b3d879213a35345712933f0a06697065e29263de90000c3  Podium-Air-v2.4.2.apk' | sha256sum --check
       - name: Match the tested APK to the build
-        run: echo '367a29842d7ecb23e6c8bd121d455516e94386a19a950b7363163150261a6fc3  Podium-Air-v2.4.3.apk' | sha256sum --check
+        run: echo '48529aedff2051bf08d336f9f7ef52e5b439da1d65c683723b2693a292a27232  Podium-Air-v2.4.3.apk' | sha256sum --check
       - name: Install emulator and start empty phone
         run: |
           set -euo pipefail
@@ -73,7 +73,7 @@ jobs:
             if kill -0 "$pid" 2>/dev/null; then exit 1; fi
           done
           exit 1
-      - name: Ensure the initial black-frame build is rejected, exercise restore and upgrade paths
+      - name: Exercise dock and verify the interactive record, rewards and cloud schedule
         run: /usr/bin/python3 tests/dock_check.py
       - name: Collect crash diagnostics
         if: failure()
