@@ -20,11 +20,11 @@ jobs:
           sparse-checkout: tests
       - uses: actions/download-artifact@v4
         with:
-          name: Podium-Air-v2.4.1
-          run-id: 52165817437
+          name: Podium-Air-v2.4.3
+          run-id: 52497538944
           github-token: ${{ github.token }}
       - name: Match the tested APK to the build
-        run: echo '78f003dc865ee256e1d33bfbbffcfe050b30b8dfcd00396299e2a974e8db0987  Podium-Air-v2.4.1.apk' | sha256sum --check
+        run: echo '367a29842d7ecb23e6c8bd121d455516e94386a19a950b7363163150261a6fc3  Podium-Air-v2.4.3.apk' | sha256sum --check
       - name: Install emulator and start empty phone
         run: |
           set -euo pipefail

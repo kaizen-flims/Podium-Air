@@ -141,43 +141,184 @@ shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '0')
 shell('settings', 'put', 'system', 'screen_off_timeout', '1800000')
 shell('wm', 'size', '540x1200')
 shell('wm', 'density', '240')
-adb('install', '-r', 'Podium-Air-v2.4.1.apk', timeout=90)
+adb('install', '-r', 'Podium-Air-v2.4.3.apk', timeout=90)
 shell('monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
 time.sleep(8)
 snapshot("fresh")
 pid = shell('pidof', PACKAGE).split()[0]
-for pass_number in range(7):
-    nodes = tree()
-    print([(n.get("class","").split(".")[-1], n.get("text") or n.get("content-desc"), n["bounds"]) for n in nodes if n.get("text") or n.get("content-desc") or n.get("class")=="android.widget.EditText"][-14:], flush=True)
-    snapshot('screen-' + str(pass_number))
-    dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
-    edit = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
-    if dismiss:
-        tap(dismiss)
-    elif find(nodes, 'Skip sign in'):
-        tap(find(nodes, 'Skip sign in'))
-    elif edit and find(nodes, 'Next'):
-        tap(edit)
-        shell('input', 'keyevent', 'KEYCODE_P')
-        time.sleep(1)
-        snapshot('named')
-        named=tree()
-        if not find(named,'Next'):
-            shell('input', 'keyevent', 'KEYCODE_BACK')
-            time.sleep(1.4)
+def onboard():
+    global nodes
+    for pass_number in range(7):
+        nodes = tree()
+        print([(n.get("class","").split(".")[-1], n.get("text") or n.get("content-desc"), n["bounds"]) for n in nodes if n.get("text") or n.get("content-desc") or n.get("class")=="android.widget.EditText"][-14:], flush=True)
+        snapshot('screen-' + str(pass_number))
+        dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
+        edit = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
+        if dismiss:
+            tap(dismiss)
+        elif find(nodes, 'Skip sign in'):
+            tap(find(nodes, 'Skip sign in'))
+        elif edit and find(nodes, 'Next'):
+            tap(edit)
+            shell('input', 'keyevent', 'KEYCODE_P')
+            time.sleep(1)
+            snapshot('named')
             named=tree()
-        tap(find(named, 'Next'))
-        time.sleep(2)
-    elif find(nodes, 'Home') and find(nodes, 'Library'):
-        break
+            if not find(named,'Next'):
+                shell('input', 'keyevent', 'KEYCODE_BACK')
+                time.sleep(1.4)
+                named=tree()
+            tap(find(named, 'Next'))
+            time.sleep(2)
+        elif find(nodes, 'Home') and find(nodes, 'Library'):
+            break
+        else:
+            time.sleep(1)
     else:
-        time.sleep(1)
-else:
-    raise RuntimeError('The initial navigation bar did not appear')
+        raise RuntimeError('The initial navigation bar did not appear')
 
-capture_dock("2.4.1")
-shell("am","force-stop",PACKAGE)
-simulated_date("20270102")
-cold_launch()
-snapshot("test-date")
+onboard()
+
+capture_dock("2.4.3")
+
+def relaunch_at(day):
+    shell('am','force-stop',PACKAGE)
+    simulated_date(day)
+    cold_launch()
+    time.sleep(3.9)
+    print("Device clock",shell('date'),flush=True)
+    alive()
+
+def item(choices,fragment):
+    return next((n for n in choices if any(fragment.casefold() in n.get(k,'').casefold() for k in ['text','content-desc'])),None)
+
+def verify_artwork():
+    current=labels()
+    assert find(current,'Spin the gold record') is not None,'Native turntable unavailable'
+    print(shell("logcat","-d","-s","PodiumPress")[-900:],flush=True)
+    alive()
+    return current
+
+def appearance(prefix):
+    shell('input','tap',482,231)
+    time.sleep(2.8)
+    snapshot(prefix+"-profile")
+    current=labels()
+    if find(current,'Settings'):
+        tap(find(current,'Settings'))
+        snapshot(prefix+"-settings")
+        current=labels()
+    for _ in range(3):
+        row=find(current,'Appearance')
+        if row:
+            tap(row)
+            snapshot(prefix+"-appearance")
+            return labels()
+        shell('input','swipe',270,947,270,484,500)
+        time.sleep(1.4)
+        current=labels()
+    snapshot(prefix+"-missing")
+    return current
+
+# Time travel only inside the empty, offline AVD. No debug buttons or fake unlocks.
+# Test the preview after the primary flow in an empty installation if needed.
+relaunch_at("20270102")
+snapshot('01-hint')
+time.sleep(8.7)
+snapshot('02-home')
+nodes=labels()
+mark=item(nodes,"open Founder")
+assert mark is not None,'Missing single-tap logo'
+print("Home icon",mark['bounds'],flush=True)
+finish=record('founder',17)
+try:
+    shell('input','tap',*point(mark))
+    time.sleep(1.25)
+    snapshot('03-entrance')
+    time.sleep(4.5)
+    snapshot('04-disc')
+    finger=subprocess.Popen(['adb','shell','input','swipe','114','355','389','167','1250'])
+    time.sleep(.83)
+    snapshot('05-spin')
+    assert finger.wait(timeout=10)==0
+    time.sleep(2)
+    snapshot('06-settled')
+finally:
+    finish()
+current=verify_artwork()
+tap(find(current,'Use Champagne Gold'))
+snapshot('07-claimed')
 alive()
+# Permanent reward and colour opt-in survive end date and cold start.
+relaunch_at("20270110")
+snapshot("08-restart")
+mark2=item(labels(),'open Founder')
+assert mark2 is not None
+tap(mark2)
+time.sleep(3.6)
+snapshot("09-reopened")
+current=verify_artwork()
+assert find(current,'Restore my colours')
+tap(find(current,'Restore my colours'))
+snapshot("10-original-colours")
+alive()
+print("Single tap, primary 3D surface, colour restore and persistence passed",flush=True)
+current=appearance("11-earned")
+if find(current,'Black & Gold app icon'):
+    tap(find(current,'Black & Gold app icon'))
+    snapshot('14-icon')
+    launchers=shell('cmd','package','query-activities','--components','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',PACKAGE)
+    print(launchers,flush=True)
+    assert 'LauncherFounder' in launchers and 'LauncherDefault' not in launchers
+    tap(find(labels(),'Black & Gold app icon'))
+    launchers=shell('cmd','package','query-activities','--components','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',PACKAGE)
+    assert 'LauncherDefault' in launchers and 'LauncherFounder' not in launchers
+    print('Gold launcher alias and restoration verified',flush=True)
+alive()
+
+# The initial test guest has no personal data and was created on this disposable AVD.
+assert shell('pm','clear',PACKAGE)=='Success'
+simulated_date('20261229')
+cold_launch()
+time.sleep(5)
+onboard()
+alive()
+snapshot("12-before")
+assert item(labels(),"open Founder") is None, "Active logo before start"
+current=appearance("13-preview")
+row=item(current,'Founder’s Edition')
+assert row is not None,'No preview under Appearance'
+tap(row)
+time.sleep(4.3)
+snapshot('14-preview')
+current=verify_artwork()
+tap(find(current,'Close preview'))
+snapshot('15-closed')
+assert not find(labels(),'Black & Gold app icon')
+relaunch_at("20270110")
+snapshot("16-expired")
+assert item(labels(),'open Founder') is None
+print("December preview and no premature or expired grant verified",flush=True)
+
+# Check only the public campaign cached by the app. No user accounts on the AVD.
+shell('am','force-stop',PACKAGE)
+shell('settings','put','global','auto_time','1')
+shell('svc','wifi','enable')
+shell('svc','data','enable')
+time.sleep(7)
+cold_launch()
+time.sleep(12)
+alive()
+assert shell('getprop','ro.kernel.qemu')=='1'
+adb('root')
+adb('wait-for-device')
+import json
+try:
+    prefs=ET.fromstring(adb('exec-out','cat','/data/user/0/com.podium.air/shared_prefs/podium_founder_27.xml'))
+    row,=json.loads(prefs.find("string[@name='config']").text)
+    assert row['starts_ms']==1798741800000 and row['ends_ms']==1799346600000
+    assert row['hint_seconds']==8 and row['enabled']
+    print("Signed APK fetched and decoded cloud schedule, duration and hint",flush=True)
+finally:
+    adb('unroot')
+    adb('wait-for-device')
