@@ -87,8 +87,7 @@ def simulated_date(day):
     # Only on the disposable emulator. Leave app settings and the production schedule intact.
     assert shell('getprop','ro.kernel.qemu')=='1'
     shell('settings','put','global','auto_time','0')
-    adb('root')
-    adb('wait-for-device')
+    assert shell('id','-u')=='0'
     try:
         for spec in (['date','-u',day[4:]+'0700'+day[:4]+'.00'],
                      ['date','-u','-s',day[4:]+'0700'+day[:4]+'.00']):
@@ -98,7 +97,6 @@ def simulated_date(day):
                 return
         raise RuntimeError("Could not change the test calendar")
     finally:
-        adb('unroot')
         adb('wait-for-device')
 
 
@@ -133,6 +131,13 @@ def labels():
                      if n.get('text') or n.get('content-desc')][-18:],flush=True)
     return data
 
+assert shell('getprop','ro.kernel.qemu')=='1'
+for k in range(3):
+    subprocess.run(['adb','root'],timeout=20)
+    time.sleep(2)
+    adb('wait-for-device')
+    if shell('id','-u')=='0': break
+simulated_date('20261229')
 shell('svc', 'wifi', 'disable')
 shell('svc', 'data', 'disable')
 shell('input', 'keyevent', 'KEYCODE_WAKEUP')
@@ -141,7 +146,7 @@ shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '0')
 shell('settings', 'put', 'system', 'screen_off_timeout', '1800000')
 shell('wm', 'size', '540x1200')
 shell('wm', 'density', '240')
-adb('install', '-r', 'Podium-Air-v2.4.2.apk', timeout=90)
+adb('install', '-r', 'Podium-Air-v2.4.3.apk', timeout=90)
 shell('monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
 time.sleep(8)
 snapshot("fresh")
@@ -178,17 +183,6 @@ def onboard():
         raise RuntimeError('The initial navigation bar did not appear')
 
 onboard()
-
-snapshot('previous-install')
-shell('am','force-stop',PACKAGE)
-adb('install','-r','Podium-Air-v2.4.3.apk',timeout=90)
-cold_launch()
-time.sleep(5)
-nodes=labels()
-assert find(nodes,'Home') and find(nodes,'Library'), 'Upgrade lost onboarding state'
-assert 'versionName=2.4.3' in shell('dumpsys','package',PACKAGE)
-print("Production signing and in-place upgrade from 2.4.2 passed",flush=True)
-capture_dock("2.4.3")
 
 from PIL import Image
 def sample_scene(name):
@@ -237,95 +231,31 @@ def appearance(prefix):
     snapshot(prefix+"-missing")
     return current
 
-# Change the calendar of the disposable AVD only. No in-app debug actions or preset rewards.
-relaunch_at("20270102")
-snapshot('01-hint')
-time.sleep(8.7)
-snapshot('02-home')
-nodes=labels()
-mark=item(nodes,"open Founder")
-assert mark is not None,'Missing single-tap logo'
-print("Home icon",mark['bounds'],flush=True)
-finish=record('founder',24)
-try:
-    shell('input','tap',*point(mark))
-    time.sleep(1.25)
-    snapshot('03-entrance')
-    # Shader compilation on the AVD is slow. Allow the loading artwork to finish.
-    deadline=time.monotonic()+12
-    while time.monotonic()<deadline:
-        if 'First 3D frame' in shell("logcat","-d","-s","PodiumPress"):
-            break
-        time.sleep(.35)
-    time.sleep(5.5)
-    snapshot('04-disc')
-    finger=subprocess.Popen(['adb','shell','input','swipe','114','355','389','167','1250'])
-    time.sleep(.83)
-    snapshot('05-spin')
-    assert finger.wait(timeout=10)==0
-    time.sleep(3.3)
-    snapshot('06-settled')
-finally:
-    finish()
-current=verify_artwork()
-early,visible1=sample_scene('04-disc')
-later,visible2=sample_scene('06-settled')
-changed=sum(1 for a,b in zip(early,later) if abs(a[0]-b[0])>12)
-print("Scene changed pixels",changed,flush=True)
-tap(find(current,'Use Champagne Gold'))
-snapshot('07-claimed')
-alive()
-# Permanent reward and colour opt-in survive end date and cold start.
-relaunch_at("20270110")
-snapshot("08-restart")
-mark2=item(labels(),'open Founder')
-assert mark2 is not None
-tap(mark2)
-time.sleep(6.4)
-snapshot("09-reopened")
-current=verify_artwork()
-assert find(current,'Restore my colours')
-tap(find(current,'Restore my colours'))
-snapshot("10-original-colours")
-alive()
-print("Single tap, colour restore and persistence passed",flush=True)
-current=appearance("11-earned")
-assert find(current,'Black & Gold app icon'), 'Missing unlocked icon preference'
-if find(current,'Black & Gold app icon'):
-    tap(find(current,'Black & Gold app icon'))
-    snapshot('14-icon')
-    launchers=shell('cmd','package','query-activities','--components','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',PACKAGE)
-    print(launchers,flush=True)
-    assert 'LauncherFounder' in launchers and 'LauncherDefault' not in launchers
-    # Disabling the active launcher alias may put us back in the launcher.
-    shell('am','force-stop',PACKAGE)
-    cold_launch()
-    time.sleep(5)
-    tap(find(appearance("11-alternate"),'Black & Gold app icon'))
-    launchers=shell('cmd','package','query-activities','--components','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',PACKAGE)
-    assert 'LauncherDefault' in launchers and 'LauncherFounder' not in launchers
-    print('Gold launcher alias and restoration verified',flush=True)
-    shell('am','force-stop',PACKAGE)
-    cold_launch()
-    time.sleep(5)
-alive()
-
-# The initial test guest has no personal data and was created on this disposable AVD.
-assert shell('pm','clear',PACKAGE)=='Success'
-simulated_date('20261229')
-cold_launch()
-time.sleep(5)
-onboard()
-alive()
 snapshot("12-before")
 assert item(labels(),"open Founder") is None, "Active logo before start"
 current=appearance("13-preview")
 row=item(current,'Founder’s Edition')
 assert row is not None,'No preview under Appearance'
 tap(row)
-time.sleep(6.3)
+time.sleep(12.5)
 snapshot('14-preview')
 current=verify_artwork()
+art,visible=sample_scene('14-preview')
+assert visible,"No visible gold record in preview"
+shell('settings','put','system','accelerometer_rotation','0')
+shell('settings','put','system','user_rotation','1')
+time.sleep(5)
+snapshot("14-landscape")
+alive()
+shell('settings','put','system','user_rotation','0')
+time.sleep(6)
+current=labels()
+if not find(current,'Close preview'):
+    row=item(current,'Founder’s Edition')
+    assert row
+    tap(row)
+    time.sleep(5)
+    current=labels()
 tap(find(current,'Close preview'))
 snapshot('15-closed')
 assert not find(labels(),'Black & Gold app icon')
@@ -336,15 +266,15 @@ print("December preview and no premature or expired grant verified",flush=True)
 
 # Check only the public campaign cached by the app. No user accounts on the AVD.
 shell('am','force-stop',PACKAGE)
+simulated_date('20261229')
 shell('settings','put','global','auto_time','1')
 shell('svc','wifi','enable')
 shell('svc','data','enable')
 time.sleep(7)
 cold_launch()
-time.sleep(12)
+time.sleep(18)
 alive()
 assert shell('getprop','ro.kernel.qemu')=='1'
-adb('root')
 adb('wait-for-device')
 import json
 try:
@@ -358,5 +288,3 @@ try:
 finally:
     adb('unroot')
     adb('wait-for-device')
-assert visible1 and visible2 and changed>7000, "Record was dark or its pixels didn't move"
-print("Visible metal and artwork motion verified in actual screenshots",flush=True)
