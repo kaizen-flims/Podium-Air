@@ -78,10 +78,23 @@ def record(name, seconds):
 
 def cold_launch():
     global pid
-    shell("monkey","-p",PACKAGE,"-c","android.intent.category.LAUNCHER","1")
-    time.sleep(3)
+    component = shell("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", PACKAGE).splitlines()[-1]
+    assert component.startswith(PACKAGE+"/"),component
+    print("CHECK launcher",component,flush=True)
+    start = adb("shell", "am", "start", "-W", "-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",component,timeout=65).decode()
+    print(start,flush=True)
+    time.sleep(4)
     pid=shell("pidof",PACKAGE).split()[0]
 
+def capture_anr(label):
+    snapshot(label)
+    print("CHECK first launch response-time warning. Capturing process diagnostics",flush=True)
+    logs=adb("logcat","-d","-v","brief","-s","ActivityManager:E","AndroidRuntime:E","ActivityTaskManager:W").decode(errors="replace")
+    print(logs[-3600:],flush=True)
+    print(shell("dumpsys","activity","lastanr")[:1400],flush=True)
+    shell("am","force-stop",PACKAGE)
+    time.sleep(4)
+    cold_launch()
 
 def labels():
     data=tree()
@@ -106,9 +119,10 @@ def onboard():
         dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
         edit = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
         if find(nodes,'Wait') and find(nodes,'Close app'):
-            print("CHECK Original APK showed a slow-start prompt, waiting",flush=True)
-            tap(find(nodes,'Wait'))
-            time.sleep(6)
+            if pass_number>=2:
+                print(shell("dumpsys","activity","lastanr")[:1400],flush=True)
+                raise RuntimeError("Repeated unresponsive launch")
+            capture_anr("anr-launch-"+str(pass_number))
             continue
         if dismiss:
             tap(dismiss)
