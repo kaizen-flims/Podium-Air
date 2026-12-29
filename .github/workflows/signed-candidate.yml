@@ -14,9 +14,9 @@ jobs:
   build:
     name: Build signed Android APK
     if: github.ref == 'refs/heads/build/android-2.4.3-founder'
-    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@d9febf323d4338197ddb2030a4ae586d82293a1a
+    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@f3960a83b5271c6108b16d5005de438db12a1750
     with:
-      build_ref: d9febf323d4338197ddb2030a4ae586d82293a1a
+      build_ref: f3960a83b5271c6108b16d5005de438db12a1750
     secrets:
       PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
       PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
