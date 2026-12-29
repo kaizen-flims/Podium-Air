@@ -22,15 +22,37 @@ def pair(name,ids=False):
     return v,common+'void main(){\n'+setup+(floor if name=='floor' else wax)+frag[frag.index('    vec3 rgb=finish'):]
 keys=['room','depth','floor','wax','dust']
 def variants(v,f,flag):
-    if flag in (1,2,3):
-        f=f.replace('motion','timeFrag').replace('viewInfo','infoFrag')
-    if flag in (2,3):
-        v=v.replace('uniform vec4 motion;','layout(location=0) in float samples;\nlayout(location=1) in float copies;\nuniform vec4 motion;').replace('gl_VertexID,i=gl_InstanceID','int(samples+.1),i=int(copies+.1)')
-    if flag==3:
-        if 'radius=section.x' in v:
-            v=v.replace('vec2 section=profile[i+id%2],line=profile[i+1]-profile[i];','vec2 section=vec2(.03+.069*float(i+id%2),.01),line=vec2(1.,0.);')
+    if flag in [0,1,2,3,4]:
+        v=v[:v.index('const vec2 profile')] + """vec2 prof(int id) {
+             if (id<=0)return vec2(.032,-.030);
+             if (id==1)return vec2(.032,.012);
+             if (id==2)return vec2(.038,.023);
+             if (id==3)return vec2(.295,.023);
+             if (id==4)return vec2(.309,.017);
+             if (id==5)return vec2(.321,.009);
+             if (id==6)return vec2(.365,.009);
+             if (id==7)return vec2(.374,.005);
+             if (id==8)return vec2(.946,.005);
+             if (id==9)return vec2(.969,.011);
+             if (id==10)return vec2(.987,.017);
+             if (id==11)return vec2(.997,.011);
+             if (id==12)return vec2(1.,.002);
+             if (id==13)return vec2(.999,-.020);
+             return vec2(.990,-.029);
+        }\n""" + v[v.index('void main(){'):]
+        v=v.replace('profile[i+id%2]','prof(i+id%2)').replace('profile[i+1]','prof(i+1)').replace('profile[i]','prof(i)')
+    if flag in [1,3]:
+        v=v.replace("uniform vec4 motion;", "const vec4 motion=vec4(2.,0.,0.,1.);").replace("uniform vec4 viewInfo;", "const vec4 viewInfo=vec4(.826,1.,0.,0.);")
+        f=f.replace("uniform vec4 motion;", "const vec4 motion=vec4(2.,0.,0.,1.);").replace("uniform vec4 viewInfo;", "const vec4 viewInfo=vec4(.826,1.,0.,0.);")
+    if flag in [2,3]:
+        v=v.replace('vec2 section=prof(i+id%2),line=prof(i+1)-prof(i);','vec2 section=vec2(.03+.069*float(i+id%2),.01),line=vec2(1.,0.);')
         if 'rgb=finish' in f:
             f=f.split('void main(){')[0]+'void main(){ color=vec4('+('1.,.6,.12' if 'float r=radius' in f else '.1,.08,.06')+',1.); }'
+    if flag==4:
+        v=v.replace('uniform vec4 motion;','layout(location=0) in float samples;\nlayout(location=1) in float copies;\nuniform vec4 motion;').replace('gl_VertexID,i=gl_InstanceID','int(samples+.1),i=int(copies+.1)')
+    if flag==5:
+        v=v.replace("uniform vec4 motion;", "const vec4 motion=vec4(2.,0.,0.,1.);").replace("uniform vec4 viewInfo;", "const vec4 viewInfo=vec4(.826,1.,0.,0.);")
+        f=f.replace("uniform vec4 motion;", "const vec4 motion=vec4(2.,0.,0.,1.);").replace("uniform vec4 viewInfo;", "const vec4 viewInfo=vec4(.826,1.,0.,0.);")
     return v,f
 def build():
     c='#include <EGL/egl.h>\n#include <GLES3/gl3.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <math.h>\nvoid ck(int i){int e=glGetError();if(e) printf("GL %d: %x\\n",i,e);}\nGLint prog,kind,stage,motion,info;\nvoid shader(int type,const char *s){\n    GLuint id=glCreateShader(type);\n    glShaderSource(id,1,&s,0);glCompileShader(id);\n    char msg[4096]={};glGetShaderInfoLog(id,4095,0,msg);puts(msg);\n    glAttachShader(prog,id);\n}\nvoid seti(const char* name,int value){glUniform1i(glGetUniformLocation(prog,name),value);}\nvoid draw(int k,int count,int n){glUniform1i(kind,k);glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,n);ck(k);}\nGLuint tex(int id,int w,int h,bool depth=false){\n    GLuint t;glGenTextures(1,&t);glActiveTexture(GL_TEXTURE0+id);glBindTexture(GL_TEXTURE_2D,t);\n    for(int a=GL_TEXTURE_WRAP_S;a<=GL_TEXTURE_WRAP_T;a++) glTexParameteri(GL_TEXTURE_2D,a,GL_CLAMP_TO_EDGE);\n    for(int a=GL_TEXTURE_MAG_FILTER;a<=GL_TEXTURE_MIN_FILTER;a++) glTexParameteri(GL_TEXTURE_2D,a,depth?GL_NEAREST:GL_LINEAR);\n    glTexImage2D(GL_TEXTURE_2D,0,depth?GL_DEPTH_COMPONENT16:GL_RGBA8,w,h,0,depth?GL_DEPTH_COMPONENT:GL_RGBA,depth?GL_UNSIGNED_SHORT:GL_UNSIGNED_BYTE,0);return t;\n}\nGLuint fbo(GLuint t,bool depth=false){\n    GLuint f;glGenFramebuffers(1,&f);glBindFramebuffer(GL_FRAMEBUFFER,f);\n    glFramebufferTexture2D(GL_FRAMEBUFFER,depth?GL_DEPTH_ATTACHMENT:GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,t,0);\n    if(depth){GLenum no=0;glDrawBuffers(1,&no);glReadBuffer(0);}\n    printf("FBO %x\\n",glCheckFramebufferStatus(GL_FRAMEBUFFER));return f;\n}\nvoid mip(){glGenerateMipmap(GL_TEXTURE_2D);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);}\nfloat floats[1024];\nint main(int argc,char** argv){\n    int w=540,h=654;\n    auto d=eglGetDisplay(EGL_DEFAULT_DISPLAY);if(!eglInitialize(d,0,0))return 7;\n    int attrs[]={EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_DEPTH_SIZE,16,EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,64,EGL_NONE};\n    EGLConfig cfg;int n;eglChooseConfig(d,attrs,&cfg,1,&n);\n    int ver[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};\n    auto ctx=eglCreateContext(d,cfg,0,ver);\n    int dim[]={EGL_WIDTH,w,EGL_HEIGHT,h,EGL_NONE};\n    auto surface=eglCreatePbufferSurface(d,cfg,dim);\n    if(!eglMakeCurrent(d,surface,surface,ctx)){printf("%x\\n",eglGetError());return 4;}\n    printf("%s %s\\n",glGetString(GL_RENDERER),glGetString(GL_VERSION));\n    prog=glCreateProgram();\n    shader(GL_VERTEX_SHADER,argc==1?R"SS(VERT)SS":R"SS(ALTERNATE)SS");\n    shader(GL_FRAGMENT_SHADER,R"SS(FRAG)SS");\n    glLinkProgram(prog);char msg[4096]={};glGetProgramInfoLog(prog,4095,0,msg);puts(msg);glUseProgram(prog);\n    kind=glGetUniformLocation(prog,"kind");stage=glGetUniformLocation(prog,"stage");\n    motion=glGetUniformLocation(prog,"motion");info=glGetUniformLocation(prog,"viewInfo");\n    printf("uniform %d %d %d %d\\n",kind,stage,motion,info);\n    GLuint vao;glGenVertexArrays(1,&vao);glBindVertexArray(vao);\n    if(argc>1){\n        for(int i=0;i<1024;i++)floats[i]=i;\n        GLuint a;glGenBuffers(1,&a);glBindBuffer(GL_ARRAY_BUFFER,a);glBufferData(GL_ARRAY_BUFFER,sizeof(floats),floats,GL_STATIC_DRAW);\n        for(int i=0;i<2;i++){glEnableVertexAttribArray(i);glVertexAttribPointer(i,1,GL_FLOAT,false,0,0);glVertexAttribDivisor(i,i);}\n    }\n    tex(0,128,128);mip(); seti("stamp",0);seti("room",1);seti("shadowTex",2);\n    auto studio=tex(1,512,256);fbo(studio);\n    glBindTexture(GL_TEXTURE_2D,0);glViewport(0,0,512,256);draw(3,4,1);glBindFramebuffer(GL_FRAMEBUFFER,0);glBindTexture(GL_TEXTURE_2D,studio);mip();\n    auto t=tex(2,512,512,true);auto f=fbo(t,true);\n    glEnable(GL_DEPTH_TEST);ck(11);\n    auto rgb=(unsigned char*)malloc(w*h*4);\n    for(int j=0;j<4;j++){\n        float p=j>1?1.f:float(j)*.38f;\n        glUniform4f(motion,j*1.5,.16,0,p);glUniform4f(info,(float)w/h,1,0,0);\n        if(argc>=3){\n            float m[]={j*1.5f,.16f,0,p},i[]={(float)w/h,1,0,0};glUniform4fv(motion,1,m);glUniform4fv(info,1,i);\n        }\n        glGetUniformfv(prog,motion,floats);glGetUniformfv(prog,info,floats+4);\n        printf("motion %.2f %.2f %.2f %.2f aspect %.3f\\n",floats[0],floats[1],floats[2],floats[3],floats[4]);\n        glUniform1i(stage,1);glBindFramebuffer(GL_FRAMEBUFFER,f);\n        glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);glViewport(0,0,512,512);glClear(GL_DEPTH_BUFFER_BIT);\n        draw(0,770,14);glBindFramebuffer(GL_FRAMEBUFFER,0);glBindTexture(GL_TEXTURE_2D,t);glUniform1i(stage,0);\n        glViewport(0,0,w,h);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);\n        draw(1,258,128);draw(0,770,14);glEnable(GL_BLEND);glBlendFunc(1,1);glDepthMask(false);\n        draw(2,4,96);glDepthMask(true);glDisable(GL_BLEND);\n        glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgb);ck(44);\n        int nz=0,gold=0,top=0;\n        for(int i=0;i<w*h*4;i+=4){nz+=rgb[i]>0;gold+=rgb[i]-rgb[i+2]>60; if(rgb[i]>top)top=rgb[i];}\n        printf("Frame %d nonzero %d gold %d peak %d\\n",j,nz,gold,top);\n    }\n}\n'
@@ -53,7 +75,7 @@ void setup(int k,const char *v,const char *f){
 }
 ''' +c[c.index("GLuint tex("):]
     parts=[]
-    for flag in range(4):
+    for flag in range(6):
         parts.append(f"if(argc=={flag+1})"+"{")
         for i,n in enumerate(keys):
             v,f=variants(*pair(n),flag)
@@ -72,11 +94,20 @@ from pathlib import Path
 import subprocess as sp
 import os
 cpp=Path(os.environ["RUNNER_TEMP"])/"probe.cpp"
-cpp.write_text(build())
+body=build().replace('glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,n);ck(k);',r'''
+    if(k==3){
+       float a[4]={};int l=glGetUniformLocation(prog,"motion");if(l>=0)glGetUniformfv(prog,l,a);
+       printf("uMotion %d = %.2f/%.2f ",l,a[0],a[3]);int q=glGetUniformLocation(prog,"viewInfo");if(q>=0)glGetUniformfv(prog,q,a);
+       printf("aspect %d = %.4f\n",q,a[0]);
+    }
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,count,n);ck(k);
+''').replace('draw(2,258,128);draw(3,770,14);','if(argc!=3 && argc!=4)draw(2,258,128);draw(3,770,14);')
+cpp.write_text(body)
 root=Path(os.environ['ANDROID_HOME'])
 cc=sorted(root.glob('ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android29-clang++'))[-1]
 sp.run([cc,cpp,'-std=c++17','-O2','-lEGL','-lGLESv3','-static-libstdc++','-o','probe'],check=True)
 sp.run(['adb','push','probe','/data/local/tmp/probe'],check=True)
-for args in [[],['separate'],['separate','explicit'],['separate','explicit','flat']]:
+for n in range(6):
+    args=['p']*n
     print("DRAW",args,flush=True)
     sp.run(['adb','shell','/data/local/tmp/probe',*args],timeout=55,check=True)
