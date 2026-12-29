@@ -78,10 +78,23 @@ def record(name, seconds):
 
 def cold_launch():
     global pid
-    shell("monkey","-p",PACKAGE,"-c","android.intent.category.LAUNCHER","1")
-    time.sleep(3)
+    component = shell("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", PACKAGE).splitlines()[-1]
+    assert component.startswith(PACKAGE+"/"),component
+    print("CHECK launcher",component,flush=True)
+    start = adb("shell", "am", "start", "-W", "-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",component,timeout=65).decode()
+    print(start,flush=True)
+    time.sleep(4)
     pid=shell("pidof",PACKAGE).split()[0]
 
+def capture_anr(label):
+    snapshot(label)
+    print("CHECK first launch response-time warning. Capturing process diagnostics",flush=True)
+    logs=adb("logcat","-d","-v","brief","-s","ActivityManager:E","AndroidRuntime:E","ActivityTaskManager:W").decode(errors="replace")
+    print(logs[-3600:],flush=True)
+    print(shell("dumpsys","activity","lastanr")[:1400],flush=True)
+    shell("am","force-stop",PACKAGE)
+    time.sleep(4)
+    cold_launch()
 
 def labels():
     data=tree()
@@ -106,9 +119,10 @@ def onboard():
         dismiss = find(nodes, 'Don’t allow', "Don't allow", 'Not now', 'No thanks', 'Later', 'Maybe later')
         edit = next((n for n in nodes if n.get('class') == 'android.widget.EditText'), None)
         if find(nodes,'Wait') and find(nodes,'Close app'):
-            print("CHECK Original APK showed a slow-start prompt, waiting",flush=True)
-            tap(find(nodes,'Wait'))
-            time.sleep(6)
+            if pass_number>=2:
+                print(shell("dumpsys","activity","lastanr")[:1400],flush=True)
+                raise RuntimeError("Repeated unresponsive launch")
+            capture_anr("anr-launch-"+str(pass_number))
             continue
         if dismiss:
             tap(dismiss)
@@ -228,6 +242,14 @@ def change_motion(label):
     snapshot(label+'-changed')
     alive()
 
+def overhang(before,held):
+    # At a fixed 540x1200 and 240dpi the Library tab occupies
+    # x 315..411 and y 1066..1149. The tab's built-in pressed highlight
+    # stays clipped there even with reduced motion. Glass lifts past it.
+    diff=ImageChops.difference(before,held)
+    diff.paste((0,0,0),(315,1066,412,1150))
+    return sum(1 for p in diff.crop((16,1032,525,1170)).getdata() if max(p)>14)
+
 def compare_hold(label):
     nodes=launch_home()
     x,y=point(find(nodes,'Library'))
@@ -240,9 +262,9 @@ def compare_hold(label):
     assert finger.wait(timeout=12)==0
     time.sleep(1.7)
     settled=shot(label+"-settled")
-    print("CHECK",label,"red,blue",counts(initial),"held",delta(initial,held),"settled",delta(initial,settled),flush=True)
+    print("CHECK",label,"red,blue",counts(initial),"pressed",delta(initial,held),"outside the original shape",overhang(initial,held),"settled",delta(initial,settled),flush=True)
     alive()
-    return counts(initial),delta(initial,held),delta(initial,settled)
+    return counts(initial),overhang(initial,held),delta(initial,settled)
 
 adb('install','-r','Podium-Air-v2.4.4.apk',timeout=105)
 cold_launch()
@@ -261,7 +283,7 @@ tap(seek('Custom inactive icons','05-inactive',800))
 tap(seek('Inactive icon colour #2680FF','05-blue',935))
 snapshot('05-picker')
 t,col,col_end=compare_hold('06-inactive')
-assert off<150 and on>390 and col>390, 'Check motion on a stationary press with and without Reduce animation'
+assert off<20 and on>390 and col>390, 'Check motion on a stationary press with and without Reduce animation'
 assert max(off_end,on_end,col_end)<120, 'Pressed material did not settle back to grey'
 assert min(r[0],s[0],t[0])>250 and t[1]>350 and max(r[1],s[1])<35, 'Inactive colour should not affect selected red'
 print('CHECK Reduce animation on and off, reactivation, independent inactive colour and press release passed',flush=True)
