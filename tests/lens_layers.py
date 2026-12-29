@@ -214,18 +214,36 @@ def crop(img,pos):
     return img.crop((x-52,y-45,x+52,y+45))
 def difference(a,b):
     return sum(1 for px in ImageChops.difference(a,b).getdata() if max(px)>17)
-def hold(position,duration=1960):
+def hold(position,duration=4170):
     return subprocess.Popen(['adb','shell','input','swipe',*map(str,position+position),str(duration)])
+
+def edge_sample(label,home,lib):
+    # Park the curved edge on the two glyphs. Keep this sample separate
+    # from screen recording to remove any encoder timing from the comparison.
+    x,y=home
+    end=x+round((lib[0]-x)/6)+12
+    shell('input','tap',x,y)
+    time.sleep(1.25)
+    shell('input','touchscreen','motionevent','DOWN',x,y)
+    try:
+        for tx in (x+15,x+31,end):
+            shell('input','touchscreen','motionevent','MOVE',tx,y)
+        time.sleep(2)
+        img=shot(label+'-between')
+        return img.crop((x-24,y-39,x+111,y+12))
+    finally:
+        shell('input','touchscreen','motionevent','UP',end,y)
+        time.sleep(1.4)
 def pair(label,film=False):
     home,lib=preview_positions(label)
     print('CHECK',label,'live preview positions',home,lib,flush=True)
     shell('input','tap',*home)
     time.sleep(1.6)
-    done=record("glass-over-colour",14) if film else None
+    done=record("glass-over-colour",17) if film else None
     try:
         resting=crop(shot(label+'-rest'),home)
         finger=hold(home)
-        time.sleep(1.04)
+        time.sleep(2.55)
         held=crop(shot(label+'-hold'),home)
         assert finger.wait(timeout=9)==0
         time.sleep(1.6)
@@ -241,8 +259,10 @@ def pair(label,film=False):
             time.sleep(1.2)
     finally:
         if done: done()
+    edge=edge_sample(label,home,lib)
     alive()
-    return resting,held
+    assert difference(resting,settled)<70, "Lens did not settle back to rest"
+    return resting,held,edge
 
 def toggle(label,name):
     item=seek(name,label,910)
@@ -265,18 +285,21 @@ print('CHECK fresh guest profile',flush=True)
 category('Liquid Glass','original')
 tap(seek('Lens','lens'))
 time.sleep(1.2)
-a,b=pair('01-stack',True)
+a,b,ab=pair('01-stack',True)
 toggle('02-bar','Refract the dock')
-c,d=pair('02-page')
+c,d,cd=pair('02-page')
 toggle('03-back','Refract the dock')
 toggle('04-glyphs','Refract tab icons')
-e,f=pair('03-sharp')
+e,f,ef=pair('03-sharp')
 toggle('05-restore','Refract tab icons')
-g,h=pair('04-restored')
+g,h,gh=pair('04-restored')
 print('CHECK differences between pressed frames, dock / glyphs / restored',
       difference(b,d),difference(b,f),difference(b,h),flush=True)
-assert difference(a,b)>340, "Live preview failed to lift"
+print('CHECK differences at the curved edge, dock / glyphs / restored',
+      difference(ab,cd),difference(ab,ef),difference(ab,gh),flush=True)
+assert all(difference(r,t)>340 for r,t in ((a,b),(c,d),(e,f),(g,h))), "Live preview failed to lift"
 assert difference(b,d)>120, "Switching off the dock layer did not change the held lens"
-assert difference(b,f)>35, "Switching off the glyph layer did not change the held lens"
+assert difference(ab,ef)>35, "Switching off the glyph layer did not change the curved edge over the icons"
+assert difference(ab,gh)<difference(ab,ef), "Restored edge did not match"
 assert difference(b,h)<difference(b,d), "Restoring the layer did not restore the material"
 print('CHECK Independent dock and icon refraction in the live preview passed',flush=True)
