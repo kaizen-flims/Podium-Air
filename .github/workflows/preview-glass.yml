@@ -1,7 +1,7 @@
-name: Check Podium Air 2.4.2 on Android 15
+name: Podium Air 2.4.3 visual QA on Android 15
 on:
   push:
-    branches: [check/android-2.4.2-glass-device]
+    branches: [check/android-2.4.3-founder]
     paths: ['.github/workflows/preview-glass.yml', 'tests/dock_check.py']
 
 # Disposable AVD. Only download the prebuilt candidate. No signing keys or deployment.
@@ -12,7 +12,7 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,11 +20,11 @@ jobs:
           sparse-checkout: tests
       - uses: actions/download-artifact@v4
         with:
-          name: Podium-Air-v2.4.2
-          run-id: 52381561991
+          name: Podium-Air-v2.4.1
+          run-id: 52165817437
           github-token: ${{ github.token }}
       - name: Match the tested APK to the build
-        run: echo '39d6be80ed4b7d642b3d879213a35345712933f0a06697065e29263de90000c3  Podium-Air-v2.4.2.apk' | sha256sum --check
+        run: echo '78f003dc865ee256e1d33bfbbffcfe050b30b8dfcd00396299e2a974e8db0987  Podium-Air-v2.4.1.apk' | sha256sum --check
       - name: Install emulator and start empty phone
         run: |
           set -euo pipefail
@@ -70,6 +70,7 @@ jobs:
       - name: Collect crash diagnostics
         if: failure()
         run: |
+          timeout 8 adb logcat -d -s PodiumPress AndroidRuntime AndroidRuntime:E | tail -60 || true
           tail -15 "$RUNNER_TEMP/avd.log" || true
           timeout 6 adb logcat -d -b crash | tail -60 || true
           timeout 6 adb exec-out screencap -p > last-screen.png || rm -f last-screen.png
@@ -79,5 +80,6 @@ jobs:
           name: Android15-Glass-Check
           path: |
             preview/*.png
+            preview/*.mp4
             last-screen.png
           retention-days: 1

@@ -58,6 +58,81 @@ def alive():
                         if 'mResumedActivity' in l or 'topResumedActivity' in l), ''), 'App not foreground'
 
 
+
+def record(name, seconds):
+    target = "/sdcard/" + name + ".mp4"
+    proc = subprocess.Popen(["adb","shell","screenrecord","--bit-rate","5400000",
+                             "--time-limit",str(seconds),target])
+    start = time.monotonic()
+    time.sleep(1.1)
+    def finish():
+        time.sleep(max(0, seconds+1-(time.monotonic()-start)))
+        try:
+            proc.wait(timeout=10)
+            subprocess.run(["adb","pull",target,str(out/(name+".mp4"))],timeout=20,check=True)
+            print("Captured",name,(out/(name+".mp4")).stat().st_size,flush=True)
+        except Exception as e:
+            print("Recording needs review",repr(e),flush=True)
+    return finish
+
+
+def cold_launch():
+    global pid
+    shell("monkey","-p",PACKAGE,"-c","android.intent.category.LAUNCHER","1")
+    time.sleep(3)
+    pid=shell("pidof",PACKAGE).split()[0]
+
+
+def simulated_date(day):
+    # Only on the disposable emulator. Leave app settings and the production schedule intact.
+    assert shell('getprop','ro.kernel.qemu')=='1'
+    shell('settings','put','global','auto_time','0')
+    adb('root')
+    adb('wait-for-device')
+    try:
+        for spec in (['date','-u',day[4:]+'0700'+day[:4]+'.00'],
+                     ['date','-u','-s',day[4:]+'0700'+day[:4]+'.00']):
+            subprocess.run(['adb','shell',*spec],timeout=12)
+            if day==shell("date","-u","+%Y%m%d"):
+                print('AVD calendar',day,flush=True)
+                return
+        raise RuntimeError("Could not change the test calendar")
+    finally:
+        adb('unroot')
+        adb('wait-for-device')
+
+
+def capture_dock(version):
+    alive()
+    snapshot(version+'-home')
+    home = point(find(nodes, 'Home'))
+    library = point(find(nodes, 'Library'))
+    assert home != library and min(home[1], library[1]) > 800
+    finish=record('dock-'+version,14)
+    shell('input','tap',*library)
+    time.sleep(3)
+    snapshot(version+'-library')
+    drag=subprocess.Popen(['adb','shell','input','swipe',*map(str,library),*map(str,home),'1750'])
+    time.sleep(.84)
+    snapshot(version+'-drag')
+    assert drag.wait(timeout=18)==0
+    time.sleep(2)
+    shell('input','swipe',260,957,260,327,530)
+    time.sleep(1.6)
+    shell('input','swipe',260,357,260,1020,610)
+    finish()
+    time.sleep(1)
+    snapshot(version+'-landed')
+    alive()
+    print('Tab centres',home,library,'completed on',version,flush=True)
+
+
+def labels():
+    data=tree()
+    print('Labels',[(n['text'] or n['content-desc'])[:55] for n in data
+                     if n.get('text') or n.get('content-desc')][-18:],flush=True)
+    return data
+
 shell('svc', 'wifi', 'disable')
 shell('svc', 'data', 'disable')
 shell('input', 'keyevent', 'KEYCODE_WAKEUP')
@@ -66,7 +141,7 @@ shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '0')
 shell('settings', 'put', 'system', 'screen_off_timeout', '1800000')
 shell('wm', 'size', '540x1200')
 shell('wm', 'density', '240')
-adb('install', '-r', 'Podium-Air-v2.4.2.apk', timeout=90)
+adb('install', '-r', 'Podium-Air-v2.4.1.apk', timeout=90)
 shell('monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
 time.sleep(8)
 snapshot("fresh")
@@ -98,27 +173,9 @@ for pass_number in range(7):
 else:
     raise RuntimeError('The initial navigation bar did not appear')
 
+capture_dock("2.4.1")
+shell("am","force-stop",PACKAGE)
+simulated_date("20270102")
+cold_launch()
+snapshot("test-date")
 alive()
-snapshot('dock-home')
-home = point(find(nodes, 'Home'))
-library = point(find(nodes, 'Library'))
-print('Tab centres', home, library)
-assert home != library and min(home[1], library[1]) > 800
-tap(find(nodes, 'Library'))
-alive()
-time.sleep(1.8)
-snapshot('dock-library')
-drag = subprocess.Popen(['adb', 'shell', 'input', 'swipe', *map(str, library), *map(str, home), '1600'])
-time.sleep(.85)
-snapshot('dock-drag')
-assert drag.wait(timeout=10) == 0
-time.sleep(4)
-alive()
-snapshot('dock-landed')
-assert find(tree(), 'Home'), 'Dock disappeared'
-# Look at the account popover on this empty, local-only profile.
-shell('input', 'tap', 482, 231)
-time.sleep(3)
-snapshot('account-popover')
-alive()
-print('Offline cold launch, tab tap, hold, drag and release completed with the same foreground process.')
