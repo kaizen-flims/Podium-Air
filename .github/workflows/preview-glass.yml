@@ -1,4 +1,4 @@
-name: Podium Air 2.4.3 visual QA on Android 15
+name: Podium Air 2.4.3 regression check on Android 15
 on:
   push:
     branches: [check/android-2.4.3-founder]
@@ -18,11 +18,25 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: tests
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.4.3
+          run-id: 52497538944
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.4.2
+          run-id: 52381561991
+          github-token: ${{ github.token }}
+      - name: Confirm previous version for upgrade
+        run: echo '39d6be80ed4b7d642b3d879213a35345712933f0a06697065e29263de90000c3  Podium-Air-v2.4.2.apk' | sha256sum --check
+      - name: Match the tested APK to the build
+        run: echo '367a29842d7ecb23e6c8bd121d455516e94386a19a950b7363163150261a6fc3  Podium-Air-v2.4.3.apk' | sha256sum --check
       - name: Install emulator and start empty phone
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libpulse0 libxcb-cursor0 libxkbcommon-x11-0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2t64 libxss1 libxi6 libxcursor1 libxfixes3 libxrender1
+          sudo apt-get install -y -qq --no-install-recommends python3-pil libpulse0 libxcb-cursor0 libxkbcommon-x11-0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2t64 libxss1 libxi6 libxcursor1 libxfixes3 libxrender1
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then
@@ -59,8 +73,8 @@ jobs:
             if kill -0 "$pid" 2>/dev/null; then exit 1; fi
           done
           exit 1
-      - name: Exercise renderer in offscreen ES3 buffer
-        run: python3 tests/dock_check.py
+      - name: Ensure the initial black-frame build is rejected, exercise restore and upgrade paths
+        run: /usr/bin/python3 tests/dock_check.py
       - name: Collect crash diagnostics
         if: failure()
         run: |
@@ -68,3 +82,12 @@ jobs:
           tail -15 "$RUNNER_TEMP/avd.log" || true
           timeout 6 adb logcat -d -b crash | tail -60 || true
           timeout 6 adb exec-out screencap -p > last-screen.png || rm -f last-screen.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android15-Glass-Check
+          path: |
+            preview/*.png
+            preview/*.mp4
+            last-screen.png
+          retention-days: 1
