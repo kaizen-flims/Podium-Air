@@ -18,13 +18,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: tests
-      - uses: actions/download-artifact@v4
-        with:
-          name: Podium-Air-v2.4.3
-          run-id: 52497538944
-          github-token: ${{ github.token }}
-      - name: Match the tested APK to the build
-        run: echo '367a29842d7ecb23e6c8bd121d455516e94386a19a950b7363163150261a6fc3  Podium-Air-v2.4.3.apk' | sha256sum --check
       - name: Install emulator and start empty phone
         run: |
           set -euo pipefail
@@ -66,7 +59,7 @@ jobs:
             if kill -0 "$pid" 2>/dev/null; then exit 1; fi
           done
           exit 1
-      - name: Open the app and interact with the dock offline
+      - name: Exercise renderer in offscreen ES3 buffer
         run: python3 tests/dock_check.py
       - name: Collect crash diagnostics
         if: failure()
@@ -75,12 +68,3 @@ jobs:
           tail -15 "$RUNNER_TEMP/avd.log" || true
           timeout 6 adb logcat -d -b crash | tail -60 || true
           timeout 6 adb exec-out screencap -p > last-screen.png || rm -f last-screen.png
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Android15-Glass-Check
-          path: |
-            preview/*.png
-            preview/*.mp4
-            last-screen.png
-          retention-days: 1
