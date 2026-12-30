@@ -1,7 +1,7 @@
-name: Podium Air 2.4.5 Founder preview on Android 15
+name: Podium Air 2.4.6 Founder preview on Android 15
 on:
   push:
-    branches: [check/android-2.4.5-new-year]
+    branches: [check/android-2.4.6-founders]
     paths: ['.github/workflows/new-year-preview.yml', 'tests/founder_preview.py']
 
 # Disposable AVD. Only download the prebuilt candidate. No signing keys or deployment.
@@ -23,6 +23,13 @@ jobs:
           name: Podium-Air-v2.4.4
           run-id: 52595037599
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.4.5
+          run-id: 52700238617
+          github-token: ${{ github.token }}
+      - name: Verify preceding founder APK
+        run: echo 'd7ae99bf0d6d8463fbd29b0f496ab4cc858d52501981d638e9d1c9f4dec4adc5  Podium-Air-v2.4.5.apk' | sha256sum --check
       - name: Confirm previous version for upgrade
         run: echo '7cfb746bbcfce87485738c8af5b43eeb6fa9940076c850a6790e2f8ade56b22b  Podium-Air-v2.4.4.apk' | sha256sum --check
       - name: Verify public campaign settings with the app's published client credentials
@@ -70,12 +77,12 @@ jobs:
           exit 1
       - name: Set up the original 2.4.4 guest on the emulator
         run: /usr/bin/python3 tests/founder_preview.py baseline
-      - name: Await the signed 2.4.5 build
+      - name: Await the signed 2.4.6 build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in {1..95}; do
-            state=$(gh run view 52697409829 --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.conclusion // .status' || true)
+            state=$(gh run view 52782711932 --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.conclusion // .status' || true)
             if [[ "$state" == "success" ]]; then exit 0; fi
             if [[ "$state" =~ ^(failure|cancelled|skipped|timed_out)$ ]]; then exit 1; fi
             sleep 15
@@ -83,12 +90,12 @@ jobs:
           exit 1
       - uses: actions/download-artifact@v4
         with:
-          name: Podium-Air-v2.4.5
-          run-id: 52697409829
+          name: Podium-Air-v2.4.6
+          run-id: 52782711932
           github-token: ${{ github.token }}
       - name: Test New Year preview and inspect the on-device export
         run: |
-          sha256sum Podium-Air-v2.4.5.apk
+          sha256sum Podium-Air-v2.4.6.apk
           /usr/bin/python3 tests/founder_preview.py candidate
       - name: Verify the real story files and retain graphics diagnostics
         if: always()
@@ -109,7 +116,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Podium-Air-245-preview
+          name: Podium-Air-246-preview
           path: |
             preview/*.png
             preview/*.mp4

@@ -7,5 +7,6 @@ assert len(rows)==1
 c=rows[0]
 p=c["celebration"]
 assert c['enabled'] and c['preview'] and p['preview_home']
-assert p['tracks'][0]=={'artist':'Djo','title':'End of Beginning'} and len(p['tracks'])==21
-print('CHECK public campaign, first title and 21 tracks',c['starts_ms'],c['ends_ms'],flush=True)
+assert p['playlist_id']=='PLU0I09Udd19A' and p['playlist_enabled']
+assert not ({'tracks','playlist_title'} & p.keys())
+print('CHECK live Founder Edition playlist metadata and no local song list',c['starts_ms'],c['ends_ms'],flush=True)

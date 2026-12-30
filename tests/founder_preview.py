@@ -153,7 +153,7 @@ from PIL import Image, ImageChops
 assert shell("getprop","ro.kernel.qemu")=="1", "Test requires a disposable AVD"
 
 # All interactions below are gestures on the release-signed app on a new guest AVD.
-# No writes to private application data, calendar changes or test-only app code.
+# No writes to private application data, test-only app code or connections to live music services.
 def launch_home():
     shell('am','force-stop',PACKAGE)
     cold_launch()
@@ -217,24 +217,24 @@ def require_row(label,loops=5):
     snapshot('missing-'+label.replace(' ','-'))
     raise RuntimeError('Missing '+label)
 def install_new(upgrade):
-    if upgrade: assert 'versionName=2.4.4' in shell('dumpsys','package',PACKAGE)
-    adb('install','-r','Podium-Air-v2.4.5.apk',timeout=110)
-    assert 'versionName=2.4.5' in shell('dumpsys','package',PACKAGE)
-    print('CHECK 2.4.5 installed', 'over 2.4.4' if upgrade else 'fresh',flush=True)
+    if upgrade: assert 'versionName=2.4.5' in shell('dumpsys','package',PACKAGE)
+    adb('install','-r','Podium-Air-v2.4.6.apk',timeout=110)
+    assert 'versionName=2.4.6' in shell('dumpsys','package',PACKAGE)
+    print('CHECK 2.4.6 installed', 'over 2.4.5' if upgrade else 'fresh',flush=True)
     cold_launch()
     time.sleep(5)
     snapshot("candidate-launch")
     if not upgrade: onboard()
     require_row("Library")
     alive()
-def scene(prefix,recording=True,consume=13):
+def scene(prefix,recording=True,consume=16):
     # One real tap on the same public title artwork. Wait for the animation
     # using fixed sampling points, independent of accessibility idling.
     snapshot(prefix+'-home')
     print('CHECK one Home tap',prefix,flush=True)
     done=record(prefix+'-show',consume+3) if recording else None
     try:
-        time.sleep(1.8)
+        time.sleep(3.55 if recording else .4)
         shell('input','tap',55,231)
         start=time.monotonic()
         for instant,what in [(1.72,'fireworks'),(3.91,'enter'),(5.1,'fade'),(7.2,'record'),(10.2,'turned')]:
@@ -246,7 +246,10 @@ def scene(prefix,recording=True,consume=13):
     items=labels()
     assert find(items,'Close Founder’s Edition'),"One logo tap failed"
     assert find(items,'Instagram Story'),"Story control missing"
-    assert find(items,'December to Forever'),"Playlist control missing"
+    for t in ['December to Forever','Choose audio files','Happy new year','End of Beginning','Djo','Last Christmas','Snowman','Play from the beginning']:
+        assert not find(items,t),"Playlist UI leaked on the record: "+t
+    assert all('PLU0I09Udd19A' not in (n.get('text','')+n.get('content-desc','')) for n in items)
+    print('CHECK no playlist panel, song list, picker or URLs',flush=True)
     # Release R8 removes Log.i. Check actual gold pixels, highlights, movement
     # and the accessible 3D control so a flat fallback can't pass the assertion.
     assert find(items,'Spin the gold record'),"3D surface missing"
@@ -300,7 +303,8 @@ def stories(prefix,video):
                 result=p.stdout.strip()
                 break
             if i in [3,12,28,44,86]:
-                entries=labels()
+                try: entries=labels()
+                except Exception: continue
                 if any('Couldn’t prepare' in n.get('text','') for n in entries):break
             time.sleep(2)
         snapshot(prefix+'-saved-video')
@@ -315,6 +319,48 @@ def stories(prefix,video):
         assert abs(float(v['duration'])-10)<.08
     back_to_disc()
 
+def mascot(name,static=False):
+    items=labels()
+    assert find(items,'Tap me!')
+    crop=(12,97,333,285)
+    finish=None if static else record(name,8)
+    try:
+        images=[]
+        start=time.monotonic()
+        for index,instant in enumerate([0.,.38,.77,1.15,1.55,2.13,2.87,3.38,3.82,4.37] if not static else [0.,1.05,2.12]):
+            time.sleep(max(0,instant-(time.monotonic()-start)))
+            images.append(shot(name+'-'+str(index)).crop(crop))
+    finally:
+        if finish:finish()
+    def count(image,box):
+        return sum(max(v)>25 for v in ImageChops.difference(images[0],image).crop(box).getdata())
+    face=max(count(im,(5,57,91,175)) for im in images[1:])
+    sky=max(count(im,(73,9,185,133)) for im in images[1:])
+    print('CHECK character motion',name,face,sky,flush=True)
+    if static: assert face<38 and sky<38, 'Reduce animation ignored'
+    else: assert face>280 and sky>140, 'No visible Home show'
+
+def clock_test(unix):
+    assert shell('getprop','ro.kernel.qemu')=='1' and shell('getprop','ro.build.type')!='user'
+    print("CHECK disposable emulator time fixture",unix,flush=True)
+    shell('settings','put','global','auto_time','0')
+    def close():return abs(int(shell("date","+%s"))-unix)<1500
+    if not close():
+        subprocess.run(['adb','shell','cmd','alarm','set-time',str(unix*1000)],timeout=12)
+        time.sleep(1)
+    if not close():
+        # Only the disposable, offline Android Studio test emulator. Use its
+        # supported userdebug clock control if the AlarmManager call is absent.
+        subprocess.run(['adb','root'],timeout=20)
+        adb('wait-for-device',timeout=30)
+        shell('date','-u','@'+str(unix))
+        subprocess.run(['adb','unroot'],timeout=20)
+        adb('wait-for-device',timeout=30)
+    print("CHECK fixture date",shell("date"),flush=True)
+    assert close(),'Test device clock fixture unavailable'
+
+clock_test(1798644000)
+
 if sys.argv[1]=='baseline':
     adb('install','-r','Podium-Air-v2.4.4.apk',timeout=110)
     cold_launch()
@@ -324,27 +370,31 @@ if sys.argv[1]=='baseline':
     require_row("Library")
     snapshot('old-home')
     shell('am','force-stop',PACKAGE)
+    adb('install','-r','Podium-Air-v2.4.5.apk',timeout=110)
+    assert 'versionName=2.4.5' in shell('dumpsys','package',PACKAGE)
+    launch_home()
+    snapshot('home-245')
+    shell('am','force-stop',PACKAGE)
     sys.exit(0)
 
 install_new(True)
-print("CHECK guest retained after update",shell('date','+%s'),flush=True)
+print("CHECK 2.4.4 -> 2.4.5 -> 2.4.6 guest retained",shell('date','+%s'),flush=True)
+mascot("home-character")
 items=scene("preview")
 assert not find(items,"Use Champagne Gold"),"A preview must not award a record"
 assert any('Preview only' in n.get('text','') for n in items),"Expected preview"
-assert any('Add End of Beginning' in n.get('text','') for n in items),"No music on this AVD"
-tap(find(items,'December to Forever'))
-snapshot('guest-playlist')
-items=labels()
-assert find(items,'End of Beginning') and find(items,'Djo')
-back_to_disc()
 stories('preview',True)
 close_founder()
 snapshot('home-after-close')
 launch_home()
+set_light()
+launch_home()
+mascot("home-character-light")
 category("Appearance","motion")
 tap(seek('Reduce animation','reduce'))
 snapshot("motion-on")
 launch_home()
+mascot("reduced-mark",True)
 scene("reduced",False)
 close_founder()
-print('CHECK before event, no unlock, guest playlist, image export and reduced motion replay passed',flush=True)
+print('CHECK preview before event, image, video, both Home themes and reduced motion passed',flush=True)
