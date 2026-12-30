@@ -14,7 +14,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: kaizen-flims/Premiere-Pro-IDE
-          ref: ac10e2151a5a9ed190ee27cfe89cb538b11c2760
+          ref: 208f8bc9bb120fc6da974f9f7794c4c77bf16da9
 
       - name: Checkout BitChord v1.12 for Android
         uses: actions/checkout@v4
@@ -192,6 +192,7 @@ jobs:
       - name: Capture isolated test errors
         if: failure()
         run: |
+          timeout 5 sudo dmesg | grep -Ei 'oom|qemu|Killed process|segfault' | tail -11 || true
           timeout 6 adb logcat -d -b crash | tail -55 || true
           timeout 6 adb logcat -d -s AndroidRuntime:E | tail -55 || true
           timeout 6 adb shell dumpsys media_session | head -110 || true
