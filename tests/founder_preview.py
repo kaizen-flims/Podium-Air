@@ -247,8 +247,18 @@ def scene(prefix,recording=True,consume=13):
     assert find(items,'Close Founder’s Edition'),"One logo tap failed"
     assert find(items,'Instagram Story'),"Story control missing"
     assert find(items,'December to Forever'),"Playlist control missing"
-    log=shell('logcat','-d','-s','PodiumPress')
-    assert 'First 3D frame' in log, 'Failed to render the 3D record'
+    # Release R8 removes Log.i. Check actual gold pixels, highlights, movement
+    # and the accessible 3D control so a flat fallback can't pass the assertion.
+    assert find(items,'Spin the gold record'),"3D surface missing"
+    still=shot(prefix+'-settled').crop((40,190,500,606))
+    gold=sum(1 for r,g,b in still.getdata() if r>118 and g>55 and r-b>60)
+    time.sleep(1.2)
+    later=shot(prefix+'-later').crop((40,190,500,606))
+    moving=sum(1 for px in ImageChops.difference(still,later).getdata() if max(px)>20)
+    print('CHECK visible gold pixels and changed pixels',gold,moving,flush=True)
+    assert gold>24000,"3D record missing or not fully lit"
+    if prefix=='reduced':assert moving<100
+    else:assert moving>2000,"No automatic movement"
     print('CHECK GL scene visible and controls present',prefix,flush=True)
     return items
 
