@@ -1,0 +1,197 @@
+name: Podium Air 2.4.6 silent playback test
+on:
+  push:
+    branches: [check/android-2.4.6-founders]
+    paths: [.github/workflows/silent-playback.yml, tests/SilentPage.kt, tests/silent_queue.py]
+permissions:
+  contents: read
+jobs:
+  silent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout build-station configuration
+        uses: actions/checkout@v4
+        with:
+          repository: kaizen-flims/Premiere-Pro-IDE
+          ref: 5555fc5ccd5cca50b595a6f35024662116391e4c
+
+      - name: Checkout BitChord v1.12 for Android
+        uses: actions/checkout@v4
+        with:
+          repository: TeamBitChord/BitChord
+          ref: 115cde8e55dd189baed086b0a4f4f2ac4cf13348 # v1.12
+          persist-credentials: false
+          path: upstream
+
+      - name: Verify upstream listening stats and Replay data foundation
+        run: |
+          for file in \
+            app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveApi.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveAuth.kt \
+            app/src/main/java/com/music/bitchord/data/backup/DriveBackup.kt \
+            app/src/main/java/com/music/bitchord/data/backup/ReplaySync.kt \
+            app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearHost.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearModel.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearShareSheet.kt \
+            app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt \
+            sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ReplayYearButton.kt; do
+            test -s "upstream/$file" || { echo "::error::Replay Year source missing: $file"; exit 1; }
+          done
+          grep -q "replay_year_open" upstream/app/src/main/res/values/strings.xml
+          grep -q "ReplayYearHost" upstream/app/src/main/java/com/music/bitchord/MainActivity.kt
+          grep -q "ReplayYearButton" upstream/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
+          echo "Podium listening-history and Replay data foundation verified."
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android build components
+        run: |
+          # API 37 is published by Google's SDK repository as android-37.0.
+          sdkmanager --install "platforms;android-37.0" "cmake;3.22.1" "ndk;27.2.12479018"
+          test -d "$ANDROID_HOME/platforms/android-37.0" || { echo "::error::Android SDK Platform 37.0 was not installed."; exit 1; }
+          test -d "$ANDROID_HOME/cmake/3.22.1" || { echo "::error::CMake 3.22.1 was not installed."; exit 1; }
+          test -d "$ANDROID_HOME/ndk/27.2.12479018" || { echo "::error::NDK 27.2.12479018 was not installed."; exit 1; }
+
+      - name: Prepare Android-only source tree
+        run: |
+          mkdir -p android
+          cp -a upstream/app android/
+          cp -a upstream/shared android/
+          cp -a upstream/sharedUi android/
+          cp -a upstream/gradle android/
+          cp upstream/build.gradle.kts upstream/gradle.properties upstream/gradlew android/
+          cp -a upstream/wearos upstream/native upstream/licenses android/
+          cp upstream/LICENSE android/LICENSE
+          test -s android/native/analyzer/vocal_spectrogram.cpp
+          test -s android/app/libs/onnxruntime-android-1.28.0-automix.aar
+          chmod +x android/gradlew
+
+      - name: Install selectable Share lyrics backgrounds
+        run: git apply --directory=android tools/lyrics-share.patch
+
+      - name: Validate branding patch scripts
+        run: python3 -m py_compile tools/rebrand_android.py tools/patch_podium_air_identity.py tools/patch_podium_encore26.py tools/patch_podium_cloud.py tools/podium_fast_media.py tools/patch_podium_glass.py
+
+      - name: Install image processing dependency
+        run: python3 -m pip install --disable-pip-version-check Pillow
+
+      - name: Apply Podium Air identity
+        run: python3 tools/rebrand_android.py android branding
+
+      - name: Apply app branding and local backup compatibility
+        run: python3 tools/patch_podium_air_identity.py android
+
+      - name: Install Podium-native Encore ’26 dashboard and reel
+        run: python3 tools/patch_podium_encore26.py android
+
+      - name: Install PodiumAir Cloud accounts and sync
+        run: python3 tools/patch_podium_cloud.py android
+
+      - name: Install native glass and motion
+        run: python3 tools/patch_podium_glass.py android
+
+      - name: Install native Founder edition
+        run: python3 tools/patch_founder.py android
+
+      - name: Apply dock and theme colours to the 2.4.3 renderer
+        run: git apply --whitespace=error --directory=android tools/dock-theme.patch
+
+      - name: Verify upstream features and Podium Air identity
+        run: python3 tools/verify_upstream.py upstream android
+
+      - name: Verify Podium Air SVG branding assets
+        run: |
+          test -s "branding/PodiumAir white.svg"
+          test -s "branding/PodiumAir black.svg"
+          grep -q '<svg' "branding/PodiumAir white.svg"
+          grep -q '<svg' "branding/PodiumAir black.svg"
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Checkout this test only
+        uses: actions/checkout@v4
+        with:
+          path: probe
+          sparse-checkout: tests
+          persist-credentials: false
+      - name: Use only a local simulated playlist page in the benchmark build
+        run: |
+          cd android
+          path=app/src/main/java/com/music/bitchord/founder
+          cp ../probe/tests/SilentPage.kt "$path/SilentPage.kt"
+          sed -i 's/^import com.music.bitchord.data.YtMusicRepository$/import com.music.bitchord.founder.SilentPage as YtMusicRepository/; /val state=FounderStore/a\    SilentPage.context=androidx.compose.ui.platform.LocalContext.current.applicationContext' "$path/FounderPlaylist.kt"
+          grep -q 'SilentPage as YtMusicRepository' "$path/FounderPlaylist.kt"
+          test ! -e keystore.properties
+          ./gradlew --no-daemon :app:assembleProdBenchmark
+          apk="$(find app/build/outputs/apk/prod/benchmark -name '*universal*.apk' | head -n1)"
+          test -s "$apk"
+          cp "$apk" ../probe.apk
+      - name: Install emulator and start empty phone
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends python3-pil ffmpeg libpulse0 libxcb-cursor0 libxkbcommon-x11-0 libgl1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libasound2t64 libxss1 libxi6 libxcursor1 libxfixes3 libxrender1
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then
+            sudo setfacl -m "u:$(whoami):rw" /dev/kvm
+          fi
+          api="system-images;android-35;google_apis;x86_64"
+          sdkmanager --install "emulator" "platform-tools" "$api" > "$RUNNER_TEMP/sdk-install.txt"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n glass -k "$api" -d pixel_6 -p "$ANDROID_AVD_HOME/glass.avd"
+          test -s "$ANDROID_AVD_HOME/glass.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/glass.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/glass.ini"
+          sed -i '/^hw.keyboard *[=]/d' "$ANDROID_AVD_HOME/glass.avd/config.ini"
+          c="$ANDROID_AVD_HOME/glass.avd/config.ini"
+          sed -i '/^hw.lcd.width/d; /^hw.lcd.height/d; /^hw.lcd.density/d' "$c"
+          printf 'hw.keyboard=yes\nhw.lcd.width=540\nhw.lcd.height=1200\nhw.lcd.density=240\n' >> "$c"
+          adb start-server
+          emulator -version
+          emulator -accel-check
+          emulator -list-avds
+          for gpu in swiftshader_indirect swiftshader; do
+            nohup "$ANDROID_HOME/emulator/emulator" -avd glass -no-window -noaudio -no-boot-anim -no-snapshot -gpu "$gpu" -memory 3072 -cores 2 -feature -Vulkan >"$RUNNER_TEMP/avd.log" 2>&1 </dev/null &
+            pid=$!
+            for i in {1..85}; do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
+                echo "Phone booted using $gpu"
+                sleep 25
+                exit 0
+              fi
+              sleep 2
+            done
+            tail -45 "$RUNNER_TEMP/avd.log"
+            if kill -0 "$pid" 2>/dev/null; then exit 1; fi
+          done
+          exit 1
+      - name: Play a silent queue in order, then add a track
+        run: /usr/bin/python3 probe/tests/silent_queue.py
+      - name: Capture isolated test errors
+        if: failure()
+        run: |
+          timeout 6 adb logcat -d -b crash | tail -55 || true
+          timeout 6 adb logcat -d -s AndroidRuntime:E | tail -55 || true
+          timeout 6 adb shell dumpsys media_session | head -110 || true
