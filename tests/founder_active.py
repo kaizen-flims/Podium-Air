@@ -153,7 +153,7 @@ from PIL import Image, ImageChops
 assert shell("getprop","ro.kernel.qemu")=="1", "Test requires a disposable AVD"
 
 # All interactions below are gestures on the release-signed app on a new guest AVD.
-# No writes to private application data, calendar changes or test-only app code.
+# No writes to private application data, test-only app code or connections to live music services.
 def launch_home():
     shell('am','force-stop',PACKAGE)
     cold_launch()
@@ -217,24 +217,24 @@ def require_row(label,loops=5):
     snapshot('missing-'+label.replace(' ','-'))
     raise RuntimeError('Missing '+label)
 def install_new(upgrade):
-    if upgrade: assert 'versionName=2.4.4' in shell('dumpsys','package',PACKAGE)
-    adb('install','-r','Podium-Air-v2.4.5.apk',timeout=110)
-    assert 'versionName=2.4.5' in shell('dumpsys','package',PACKAGE)
-    print('CHECK 2.4.5 installed', 'over 2.4.4' if upgrade else 'fresh',flush=True)
+    if upgrade: assert 'versionName=2.4.5' in shell('dumpsys','package',PACKAGE)
+    adb('install','-r','Podium-Air-v2.4.6.apk',timeout=110)
+    assert 'versionName=2.4.6' in shell('dumpsys','package',PACKAGE)
+    print('CHECK 2.4.6 installed', 'over 2.4.5' if upgrade else 'fresh',flush=True)
     cold_launch()
     time.sleep(5)
     snapshot("candidate-launch")
     if not upgrade: onboard()
     require_row("Library")
     alive()
-def scene(prefix,recording=True,consume=13):
+def scene(prefix,recording=True,consume=16):
     # One real tap on the same public title artwork. Wait for the animation
     # using fixed sampling points, independent of accessibility idling.
     snapshot(prefix+'-home')
     print('CHECK one Home tap',prefix,flush=True)
     done=record(prefix+'-show',consume+3) if recording else None
     try:
-        time.sleep(1.8)
+        time.sleep(3.55 if recording else .4)
         shell('input','tap',55,231)
         start=time.monotonic()
         for instant,what in [(1.72,'fireworks'),(3.91,'enter'),(5.1,'fade'),(7.2,'record'),(10.2,'turned')]:
@@ -246,9 +246,22 @@ def scene(prefix,recording=True,consume=13):
     items=labels()
     assert find(items,'Close Founder’s Edition'),"One logo tap failed"
     assert find(items,'Instagram Story'),"Story control missing"
-    assert find(items,'December to Forever'),"Playlist control missing"
-    log=shell('logcat','-d','-s','PodiumPress')
-    assert 'First 3D frame' in log, 'Failed to render the 3D record'
+    for t in ['December to Forever','Choose audio files','Happy new year','End of Beginning','Djo','Last Christmas','Snowman','Play from the beginning']:
+        assert not find(items,t),"Playlist UI leaked on the record: "+t
+    assert all('PLU0I09Udd19A' not in (n.get('text','')+n.get('content-desc','')) for n in items)
+    print('CHECK no playlist panel, song list, picker or URLs',flush=True)
+    # Release R8 removes Log.i. Check actual gold pixels, highlights, movement
+    # and the accessible 3D control so a flat fallback can't pass the assertion.
+    assert find(items,'Spin the gold record'),"3D surface missing"
+    still=shot(prefix+'-settled').crop((40,190,500,606))
+    gold=sum(1 for r,g,b in still.getdata() if r>118 and g>55 and r-b>60)
+    time.sleep(1.2)
+    later=shot(prefix+'-later').crop((40,190,500,606))
+    moving=sum(1 for px in ImageChops.difference(still,later).getdata() if max(px)>20)
+    print('CHECK visible gold pixels and changed pixels',gold,moving,flush=True)
+    assert gold>24000,"3D record missing or not fully lit"
+    if prefix=='reduced':assert moving<100
+    else:assert moving>2000,"No automatic movement"
     print('CHECK GL scene visible and controls present',prefix,flush=True)
     return items
 
@@ -290,7 +303,8 @@ def stories(prefix,video):
                 result=p.stdout.strip()
                 break
             if i in [3,12,28,44,86]:
-                entries=labels()
+                try: entries=labels()
+                except Exception: continue
                 if any('Couldn’t prepare' in n.get('text','') for n in entries):break
             time.sleep(2)
         snapshot(prefix+'-saved-video')
@@ -304,6 +318,27 @@ def stories(prefix,video):
         assert v['codec_name']=='h264' and v['width']==1080 and v['height']==1920 and int(v['nb_frames'])==300
         assert abs(float(v['duration'])-10)<.08
     back_to_disc()
+
+def mascot(name,static=False):
+    items=labels()
+    assert find(items,'Tap me!')
+    crop=(12,97,333,285)
+    finish=None if static else record(name,8)
+    try:
+        images=[]
+        start=time.monotonic()
+        for index,instant in enumerate([0.,.38,.77,1.15,1.55,2.13,2.87,3.38,3.82,4.37] if not static else [0.,1.05,2.12]):
+            time.sleep(max(0,instant-(time.monotonic()-start)))
+            images.append(shot(name+'-'+str(index)).crop(crop))
+    finally:
+        if finish:finish()
+    def count(image,box):
+        return sum(max(v)>25 for v in ImageChops.difference(images[0],image).crop(box).getdata())
+    face=max(count(im,(5,57,91,175)) for im in images[1:])
+    sky=max(count(im,(73,9,185,133)) for im in images[1:])
+    print('CHECK character motion',name,face,sky,flush=True)
+    if static: assert face<38 and sky<38, 'Reduce animation ignored'
+    else: assert face>280 and sky>140, 'No visible Home show'
 
 def clock_test(unix):
     assert shell('getprop','ro.kernel.qemu')=='1' and shell('getprop','ro.build.type')!='user'
@@ -324,56 +359,21 @@ def clock_test(unix):
     print("CHECK fixture date",shell("date"),flush=True)
     assert close(),'Test device clock fixture unavailable'
 
-def silent_files():
-    # Zeroes with test tags only. No recording, music sample, download or network.
-    for index,(title,performer) in enumerate([('Happy New Year','ABBA'),('End of Beginning','Djo')]):
-        filename='local-silence-'+str(index)+'.m4a'
-        subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','anullsrc=r=44100:cl=stereo',
-            '-t','120','-c:a','aac','-b:a','96k','-metadata','title='+title,'-metadata','artist='+performer,
-            '-metadata','album=Test silence',filename],check=True)
-        path='/sdcard/Music/'+filename
-        adb('push',filename,path)
-        shell('am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file://'+path)
-    time.sleep(4)
-    shell('pm','grant',PACKAGE,'android.permission.READ_MEDIA_AUDIO')
-    print("CHECK silent test metadata",shell('content','query','--uri','content://media/external/audio/media','--projection','title:artist')[:400],flush=True)
 
+def number(nodes):
+    text=' '.join(n.get('text','') for n in nodes)
+    m=re.search(r'NO\.\s*(\d{4} \d{4} \d{4})',text)
+    return m[1] if m else None
 clock_test(1798785000)
 install_new(False)
-silent_files()
 launch_home()
-tap(require_row('Library'))
-tap(require_row('Local music'))
-time.sleep(1.3)
-snapshot('local-silent-files')
-album=labels()
-shuffle=find(album,'Shuffle','Shuffle play')
-if shuffle:
-    tap(shuffle)
-    print("CHECK enabled shuffle on the two silent files",flush=True)
-    snapshot('shuffle-on')
-for i in range(3):
-    rows=tree()
-    if find(rows,'Local music') and find(rows,'Home'):break
-    if find(rows,'Tap me!'):break
-    shell('input','keyevent','KEYCODE_BACK')
-    time.sleep(1.6)
-if find(tree(),'Home'): tap(require_row('Home'))
-if not find(tree(),'Tap me!'): launch_home()
+mascot("active-character")
 items=scene("active")
 errors=[]
 if not (find(items,'Use Champagne Gold') or find(items,'Restore my colours')): errors.append('No reward')
-if not any('Queued' in n.get('text','') for n in items): errors.append('queue state')
-def media():
-    lines=shell('dumpsys','media_session').splitlines()
-    state=[l.strip()[:220] for l in lines if "PlaybackState {" in l or 'End of Beginning' in l or 'Happy New Year' in l or 'metadata:' in l]
-    print('CHECK session using silent local test files',state[:7],flush=True)
-    return state
-songcheck=media()
-tap(require_row('December to Forever'))
-snapshot('active-playlist')
-labels()
-back_to_disc()
+serial=number(items)
+print('CHECK numbered collectible present',serial is not None,flush=True)
+if not serial:errors.append('No serial')
 try: stories('live',True)
 except Exception as exc:
     print("CHECK export exception",repr(exc),flush=True)
@@ -382,9 +382,6 @@ except Exception as exc:
     if find(tree(),'Back to record'):back_to_disc()
 close_founder()
 snapshot('active-after-close')
-state=media()
-if not any('End of Beginning' in line for line in (songcheck+state)):errors.append('opener')
-if not any('state=3' in l or 'state=PLAYING' in l for l in songcheck): errors.append('playback')
 shell('am','force-stop',PACKAGE)
 clock_test(1799450000)
 launch_home()
@@ -395,6 +392,9 @@ category('Appearance','expired')
 tap(seek('Founder’s Edition ’27','reward'))
 time.sleep(10)
 snapshot('expired-owned')
-if not find(tree(),'Instagram Story'): errors.append('Permanent reward')
+after=labels()
+if not find(after,'Instagram Story'): errors.append('Permanent reward')
+if number(after)!=serial: errors.append('Serial changed')
+print("CHECK same serial after event",number(after)==serial and serial is not None,flush=True)
 print('CHECK active session and expiry completed',errors,flush=True)
 assert not errors,errors

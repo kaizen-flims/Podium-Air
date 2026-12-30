@@ -1,7 +1,7 @@
-name: Podium Air 2.4.5 Founder active on Android 15
+name: Podium Air 2.4.6 Founder active on Android 15
 on:
   push:
-    branches: [check/android-2.4.5-new-year]
+    branches: [check/android-2.4.6-founders]
     paths: ['.github/workflows/new-year-active.yml', 'tests/founder_active.py']
 
 # Disposable AVD. Only download the prebuilt candidate. No signing keys or deployment.
@@ -59,12 +59,12 @@ jobs:
             if kill -0 "$pid" 2>/dev/null; then exit 1; fi
           done
           exit 1
-      - name: Await the signed 2.4.5 build
+      - name: Await the signed 2.4.6 build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in {1..95}; do
-            state=$(gh run view 52697409829 --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.conclusion // .status' || true)
+            state=$(gh run view 52782711932 --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.conclusion // .status' || true)
             if [[ "$state" == "success" ]]; then exit 0; fi
             if [[ "$state" =~ ^(failure|cancelled|skipped|timed_out)$ ]]; then exit 1; fi
             sleep 15
@@ -72,12 +72,12 @@ jobs:
           exit 1
       - uses: actions/download-artifact@v4
         with:
-          name: Podium-Air-v2.4.5
-          run-id: 52697409829
+          name: Podium-Air-v2.4.6
+          run-id: 52782711932
           github-token: ${{ github.token }}
       - name: Test New Year active and inspect the on-device export
         run: |
-          sha256sum Podium-Air-v2.4.5.apk
+          sha256sum Podium-Air-v2.4.6.apk
           /usr/bin/python3 tests/founder_active.py candidate
       - name: Verify the real story files and retain graphics diagnostics
         if: always()
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Podium-Air-245-active
+          name: Podium-Air-246-active
           path: |
             preview/*.png
             preview/*.mp4
