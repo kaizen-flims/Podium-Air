@@ -14,7 +14,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: kaizen-flims/Premiere-Pro-IDE
-          ref: 5555fc5ccd5cca50b595a6f35024662116391e4c
+          ref: ac10e2151a5a9ed190ee27cfe89cb538b11c2760
 
       - name: Checkout BitChord v1.12 for Android
         uses: actions/checkout@v4
@@ -139,7 +139,7 @@ jobs:
           cd android
           path=app/src/main/java/com/music/bitchord/founder
           cp ../probe/tests/SilentPage.kt "$path/SilentPage.kt"
-          sed -i 's/^import com.music.bitchord.data.YtMusicRepository$/import com.music.bitchord.founder.SilentPage as YtMusicRepository/; /val state=FounderStore/a\    SilentPage.context=androidx.compose.ui.platform.LocalContext.current.applicationContext' "$path/FounderPlaylist.kt"
+          sed -i 's/^import com.music.bitchord.data.YtMusicRepository$/import com.music.bitchord.founder.SilentPage as YtMusicRepository/; /val state=FounderStore/a\    YtMusicRepository.context=androidx.compose.ui.platform.LocalContext.current.applicationContext' "$path/FounderPlaylist.kt"
           grep -q 'SilentPage as YtMusicRepository' "$path/FounderPlaylist.kt"
           test ! -e keystore.properties
           ./gradlew --no-daemon :app:assembleProdBenchmark
