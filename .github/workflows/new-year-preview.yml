@@ -96,6 +96,11 @@ jobs:
       - name: Test New Year preview and inspect the on-device export
         run: |
           sha256sum Podium-Air-v2.4.6.apk
+          df -h .
+          free -h
+          nohup adb logcat -v brief AndroidRuntime:E libc:E DEBUG:E OpenGLRenderer:W System.err:W ActivityManager:W ActivityTaskManager:W HWUI:W AndroidRuntime:E '*:S' >"$RUNNER_TEMP/device.log" 2>&1 </dev/null &
+          (while sleep 4; do date -u; ps -eo pid,comm,rss,%cpu --sort=-rss | head -6; done) >"$RUNNER_TEMP/usage.log" 2>&1 </dev/null &
+
           /usr/bin/python3 tests/founder_preview.py candidate
       - name: Verify the real story files and retain graphics diagnostics
         if: always()
@@ -110,6 +115,10 @@ jobs:
         if: failure()
         run: |
           timeout 8 adb logcat -d -s PodiumPress AndroidRuntime AndroidRuntime:E | tail -60 || true
+          free -h
+          tail -45 "$RUNNER_TEMP/device.log" || true
+          tail -26 "$RUNNER_TEMP/usage.log" || true
+          timeout 8 sudo dmesg | grep -Ei 'oom|qemu|Killed process|segfault' | tail -12 || true
           tail -15 "$RUNNER_TEMP/avd.log" || true
           timeout 6 adb logcat -d -b crash | tail -60 || true
           timeout 6 adb exec-out screencap -p > last-screen.png || rm -f last-screen.png
