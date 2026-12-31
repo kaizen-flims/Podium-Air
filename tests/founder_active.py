@@ -217,10 +217,10 @@ def require_row(label,loops=5):
     snapshot('missing-'+label.replace(' ','-'))
     raise RuntimeError('Missing '+label)
 def install_new(upgrade):
-    if upgrade: assert 'versionName=2.4.5' in shell('dumpsys','package',PACKAGE)
-    adb('install','-r','Podium-Air-v2.4.6.apk',timeout=110)
-    assert 'versionName=2.4.6' in shell('dumpsys','package',PACKAGE)
-    print('CHECK 2.4.6 installed', 'over 2.4.5' if upgrade else 'fresh',flush=True)
+    if upgrade: assert 'versionName=2.4.6' in shell('dumpsys','package',PACKAGE)
+    adb('install','-r','Podium-Air-v2.4.7.apk',timeout=110)
+    assert 'versionName=2.4.7' in shell('dumpsys','package',PACKAGE)
+    print('CHECK 2.4.7 installed', 'over 2.4.6' if upgrade else 'fresh',flush=True)
     cold_launch()
     time.sleep(5)
     snapshot("candidate-launch")
@@ -272,51 +272,66 @@ def close_founder():
 def back_to_disc():
     tap(require_row('Back to record'))
     require_row('Instagram Story')
-def fetch_image(prefix):
-    tap(require_row('Save image',8))
-    for i in range(14):
-        result=shell('find','/sdcard/Pictures','-name','PodiumAir-2027-*.png')
-        if result: break
-        time.sleep(1)
-    snapshot(prefix+'-saved-png')
-    print('CHECK image save',result[:120],flush=True)
-    assert result
-    dest=str(out/(prefix+'-story.png'))
-    adb('pull',result.splitlines()[-1],dest,timeout=40)
+RECEIVER="com.instagram.android"
+
+def received(ext):
+    name="story."+ext
+    for _ in range(150 if ext=='mp4' else 15):
+        result=subprocess.run(["adb","shell","run-as",RECEIVER,"ls","files/"+name],capture_output=True,timeout=10)
+        if result.returncode==0:
+            break
+        time.sleep(2)
+    else:
+        labels()
+        raise AssertionError("Receiver did not obtain "+name)
+    dest=out/("live-"+name)
+    with dest.open("wb") as f:
+        subprocess.run(["adb","exec-out","run-as",RECEIVER,"cat","files/"+name],stdout=f,timeout=60,check=True)
+    print("CHECK read granted to offline receiver",name,dest.stat().st_size,flush=True)
+    snapshot("received-"+ext)
+    shell("input","keyevent","KEYCODE_BACK")
+    time.sleep(1)
+    require_row("Back to record")
+    return str(dest)
+
+def no_gallery():
+    for folder in ["Pictures","Movies"]:
+        found=shell("if [ -d /sdcard/"+folder+" ]; then find /sdcard/"+folder+" -name 'PodiumAir-2027-*'; fi")
+        assert not found,found
+    print("CHECK no gallery copies",flush=True)
+
+def stories(prefix,video):
+    tap(require_row("Instagram Story"))
+    require_row("Share image to Story",10)
+    snapshot(prefix+"-panel")
+    assert not any("preview" in (n.get("text","")+" "+n.get("content-desc","")).lower() for n in labels())
+    tap(require_row("Share image to Story"))
+    dest=received("png")
     pic=Image.open(dest)
     pic.load()
     assert pic.size==(1080,1920)
-    print('CHECK exported 1080 x 1920 PNG',flush=True)
-
-def stories(prefix,video):
-    tap(require_row('Instagram Story'))
-    time.sleep(2.5)
-    snapshot(prefix+'-panel')
-    fetch_image(prefix)
+    print("CHECK PNG 1080x1920",flush=True)
     if video:
-        tap(require_row('Save 10s video'))
-        result=''
-        for i in range(120):
-            if i in [0,5,25,75]: snapshot(prefix+'-encode-'+str(i))
-            p=subprocess.run(['adb','shell','find','/sdcard/Movies','-name','PodiumAir-2027-*.mp4'],text=True,capture_output=True)
-            if p.stdout.strip():
-                result=p.stdout.strip()
-                break
-            if i in [3,12,28,44,86]:
-                try: entries=labels()
-                except Exception: continue
-                if any('Couldn’t prepare' in n.get('text','') for n in entries):break
-            time.sleep(2)
-        snapshot(prefix+'-saved-video')
-        assert result, "Story encoder did not produce a movie"
-        dest=str(out/(prefix+'-story.mp4'))
-        adb('pull',result.splitlines()[-1],dest,timeout=50)
-        streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',dest]))['streams']
-        print('CHECK exported video',[(v['codec_name'],v.get('width'),v.get('height'),v.get('nb_frames'),v.get('duration')) for v in streams],flush=True)
+        tap(require_row("Share 10s video to Story"))
+        dest=received("mp4")
+        streams=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-of","json",dest]))["streams"]
         assert len(streams)==1
         v=streams[0]
-        assert v['codec_name']=='h264' and v['width']==1080 and v['height']==1920 and int(v['nb_frames'])==300
-        assert abs(float(v['duration'])-10)<.08
+        print("CHECK shared video",v["codec_name"],v["width"],v["height"],v["nb_frames"],v["duration"],flush=True)
+        assert v["codec_name"]=="h264" and v["width"]==1080 and v["height"]==1920 and int(v["nb_frames"])==300
+        assert abs(float(v["duration"])-10)<.08
+    no_gallery()
+    adb("uninstall",RECEIVER)
+    time.sleep(1.5)
+    tap(require_row("Share image to Story"))
+    time.sleep(1)
+    snapshot("no-instagram-chooser")
+    activities=shell("dumpsys","activity","activities")
+    assert "ChooserActivity" in activities or "IntentResolver" in activities or "com.android.intentresolver" in activities,activities[:800]
+    print("CHECK system share sheet fallback",flush=True)
+    shell("input","keyevent","KEYCODE_BACK")
+    time.sleep(1.5)
+    no_gallery()
     back_to_disc()
 
 def mascot(name,static=False):
@@ -364,9 +379,27 @@ def number(nodes):
     text=' '.join(n.get('text','') for n in nodes)
     m=re.search(r'NO\.\s*(\d{4} \d{4} \d{4})',text)
     return m[1] if m else None
-clock_test(1798785000)
-install_new(False)
+clock_test(1798710000)
+if sys.argv[1]=="prepare":
+    adb("install","-r","Podium-Air-v2.4.6.apk",timeout=110)
+    cold_launch()
+    time.sleep(6)
+    onboard()
+    shell("am","force-stop",PACKAGE)
+    subprocess.run(["bash","tests/story-receiver/install.sh"],check=True,timeout=120)
+    print("CHECK previous version onboarded and receiver installed",flush=True)
+    sys.exit(0)
+install_new(True)
 launch_home()
+items=scene("before",False)
+assert not any("preview" in n.get("text","").lower() for n in items)
+assert number(items) is None and not find(items,"Use Champagne Gold")
+print("CHECK no Preview label and no early award after upgrading",flush=True)
+close_founder()
+shell("am","force-stop",PACKAGE)
+clock_test(1798785000)
+launch_home()
+
 mascot("active-character")
 items=scene("active")
 errors=[]

@@ -1,7 +1,7 @@
-name: Podium Air 2.4.6 Founder active on Android 15
+name: Podium Air 2.4.7 upgrade and Story sharing on Android 15
 on:
   push:
-    branches: [check/android-2.4.6-founders]
+    branches: [check/android-2.4.7-stable-story]
     paths: ['.github/workflows/new-year-active.yml', 'tests/founder_active.py']
 
 # Disposable AVD. Only download the prebuilt candidate. No signing keys or deployment.
@@ -29,7 +29,7 @@ jobs:
             sudo setfacl -m "u:$(whoami):rw" /dev/kvm
           fi
           api="system-images;android-35;google_apis;x86_64"
-          sdkmanager --install "emulator" "platform-tools" "$api" > "$RUNNER_TEMP/sdk-install.txt"
+          sdkmanager --install "platforms;android-35" "emulator" "platform-tools" "$api" > "$RUNNER_TEMP/sdk-install.txt"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -f -n glass -k "$api" -d pixel_6 -p "$ANDROID_AVD_HOME/glass.avd"
@@ -59,12 +59,19 @@ jobs:
             if kill -0 "$pid" 2>/dev/null; then exit 1; fi
           done
           exit 1
-      - name: Await the signed 2.4.6 build
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.4.6
+          run-id: 52787163616
+          github-token: ${{ github.token }}
+      - name: Onboard the previous APK and install a local share receiver on the offline emulator
+        run: /usr/bin/python3 tests/founder_active.py prepare
+      - name: Await the signed 2.4.7 build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in {1..95}; do
-            state=$(gh run view 52787163616 --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.conclusion // .status' || true)
+            state=$(gh run view 52911805589 --repo "$GITHUB_REPOSITORY" --json status,conclusion --jq '.conclusion // .status' || true)
             if [[ "$state" == "success" ]]; then exit 0; fi
             if [[ "$state" =~ ^(failure|cancelled|skipped|timed_out)$ ]]; then exit 1; fi
             sleep 15
@@ -72,12 +79,12 @@ jobs:
           exit 1
       - uses: actions/download-artifact@v4
         with:
-          name: Podium-Air-v2.4.6
-          run-id: 52787163616
+          name: Podium-Air-v2.4.7
+          run-id: 52911805589
           github-token: ${{ github.token }}
       - name: Test New Year active and inspect the on-device export
         run: |
-          sha256sum Podium-Air-v2.4.6.apk
+          sha256sum Podium-Air-v2.4.7.apk
           df -h .
           free -h
           nohup adb logcat -v brief AndroidRuntime:E libc:E DEBUG:E OpenGLRenderer:W System.err:W ActivityManager:W ActivityTaskManager:W HWUI:W AndroidRuntime:E '*:S' >"$RUNNER_TEMP/device.log" 2>&1 </dev/null &
@@ -107,7 +114,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Podium-Air-246-active
+          name: Podium-Air-247-sharing
           path: |
             preview/*.png
             preview/*.mp4
