@@ -1,0 +1,79 @@
+name: Publish verified Podium Air 2.4.8
+on:
+  push:
+    branches: [release/android-2.4.8-founder-message]
+    paths: ['.github/workflows/publish-2.4.8.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/release/android-2.4.8-founder-message'
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: podium-air-public-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: releases
+      - name: Confirm signed build and Android tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verify_run() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg sha "$2" '.head_sha == $sha and .conclusion == "success"'
+          }
+          verify_run 52951446031 bc209c2f707b0a3d4a4166b0174ff9c1cacb0f33
+          verify_run 52952284011 c2aeeed4d385999735e522d726db3ae8ecac3603
+      - uses: actions/download-artifact@v4
+        with:
+          name: Podium-Air-v2.4.8
+          run-id: 52951446031
+          github-token: ${{ github.token }}
+          path: release
+      - name: Match the APK installed on the test device
+        run: echo '5c69b7839b799d8ecc615c5a97f7420dbbd785719d84e05b3ec5d0a8313b04cf  release/Podium-Air-v2.4.8.apk' | sha256sum -c -
+      - name: Publish the verified APK and versioned release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(release/Podium-Air-v*.apk)
+          [[ ${#files[@]} == 1 && -s "${files[0]}" ]]
+          apk="${files[0]}"
+          file=$(basename "$apk")
+          [[ "$file" =~ ^Podium-Air-v([0-9]+[.][0-9]+[.][0-9]+)[.]apk$ ]]
+          tag="${BASH_REMATCH[1]}"
+          notes="releases/$tag.md"
+          test -s "$notes"
+          digest=$(sha256sum "$apk" | cut -d' ' -f1)
+          title="Podium Air $tag"
+          if gh release view "$tag" --json isDraft,targetCommitish > existing.json 2>/dev/null; then
+            if jq -e '.isDraft == false' existing.json >/dev/null; then
+              echo "Tag already released, stopping."
+              exit 1
+            fi
+            jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' existing.json >/dev/null
+            gh release edit "$tag" --title "$title" --notes-file "$notes"
+            gh release upload "$tag" "$apk"
+          else
+            gh release create "$tag" "$apk" --draft --target "$GITHUB_SHA" --title "$title" --notes-file "$notes"
+          fi
+          # Verify the actual asset on GitHub before announcing it to the updater.
+          mkdir -p "$RUNNER_TEMP/release-check"
+          gh release download "$tag" -p "$file" -D "$RUNNER_TEMP/release-check" --clobber
+          cmp "$apk" "$RUNNER_TEMP/release-check/$file"
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json assets,isDraft,isPrerelease,url > published.json
+          jq -e --arg file "$file" '.isDraft == false and .isPrerelease == false and any(.assets[]; .name == $file and .state == "uploaded")' published.json
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg sha "sha256:$digest" --arg file "$file" '.tag_name == "2.4.8" and any(.assets[]; .name == $file and .digest == $sha)'
+          jq -r '.url, .assets[].url' published.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256 $digest" | tee -a "$GITHUB_STEP_SUMMARY"
