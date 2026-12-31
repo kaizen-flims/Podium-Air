@@ -223,10 +223,10 @@ def require_row(label,loops=5):
     snapshot('missing-'+label.replace(' ','-'))
     raise RuntimeError('Missing '+label)
 def install_new(upgrade):
-    if upgrade: assert 'versionName=2.4.6' in shell('dumpsys','package',PACKAGE)
-    adb('install','-r','Podium-Air-v2.4.7.apk',timeout=110)
-    assert 'versionName=2.4.7' in shell('dumpsys','package',PACKAGE)
-    print('CHECK 2.4.7 installed', 'over 2.4.6' if upgrade else 'fresh',flush=True)
+    if upgrade: assert 'versionName=2.4.7' in shell('dumpsys','package',PACKAGE)
+    adb('install','-r','Podium-Air-v2.4.8.apk',timeout=110)
+    assert 'versionName=2.4.8' in shell('dumpsys','package',PACKAGE)
+    print('CHECK 2.4.8 installed', 'over 2.4.7' if upgrade else 'fresh',flush=True)
     cold_launch()
     time.sleep(5)
     snapshot("candidate-launch")
@@ -326,6 +326,19 @@ def stories(prefix,video):
         print("CHECK shared video",v["codec_name"],v["width"],v["height"],v["nb_frames"],v["duration"],flush=True)
         assert v["codec_name"]=="h264" and v["width"]==1080 and v["height"]==1920 and int(v["nb_frames"])==300
         assert abs(float(v["duration"])-10)<.08
+        # Inspect encoded frames, including the final frame in the loop.
+        subprocess.run(["ffmpeg","-v","error","-i",dest,"-vf",
+            "select=eq(n\\,0)+eq(n\\,149)+eq(n\\,299)","-fps_mode","passthrough",
+            str(out/"dedication-%d.png")],check=True)
+        frames=[Image.open(out/("dedication-%d.png"%i)).convert("L") for i in range(1,4)]
+        for frame in frames:
+            for y0,y1 in [(250,309),(310,442),(1290,1364),(1366,1432),(1440,1510),(1520,1606),(1610,1662)]:
+                band=frame.crop((50,y0,1030,y1))
+                assert sum(band.histogram()[140:])>500,("Unreadable line",y0)
+            for box in [(0,0,1080,440),(0,1240,1080,1920)]:
+                diff=ImageChops.difference(frame.crop(box),frames[0].crop(box))
+                assert sum(diff.histogram()[50:])<2000,("Moving text",box)
+        print("CHECK greeting, dedication, signature and founder credit across the video",flush=True)
     no_gallery()
     adb("uninstall",RECEIVER)
     time.sleep(1.5)
@@ -387,7 +400,7 @@ def number(nodes):
     return m[1] if m else None
 clock_test(1798785000)
 if sys.argv[1]=="prepare":
-    adb("install","-r","Podium-Air-v2.4.6.apk",timeout=110)
+    adb("install","-r","Podium-Air-v2.4.7.apk",timeout=110)
     cold_launch()
     time.sleep(6)
     onboard()
