@@ -1,8 +1,8 @@
-name: Build signed Podium Air 2.4.7 APK only
+name: Build signed Podium Air 2.4.8 APK only
 
 on:
   push:
-    branches: [build/android-2.4.7-stable-story]
+    branches: [build/android-2.4.8-founder-message]
     paths: [".github/workflows/signed-candidate.yml"]
   workflow_dispatch:
 
@@ -13,10 +13,10 @@ permissions:
 jobs:
   build:
     name: Build signed Android APK
-    if: github.ref == 'refs/heads/build/android-2.4.7-stable-story'
-    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@dd4052f3e63923831b56a107c04b0244b9991ee2
+    if: github.ref == 'refs/heads/build/android-2.4.8-founder-message'
+    uses: kaizen-flims/Premiere-Pro-IDE/.github/workflows/build-android.yml@9c865e4281dc2b9df3682168e87ac7faadf15f72
     with:
-      build_ref: dd4052f3e63923831b56a107c04b0244b9991ee2
+      build_ref: 9c865e4281dc2b9df3682168e87ac7faadf15f72
     secrets:
       PODIUM_RELEASE_KEYSTORE_BASE64: ${{ secrets.PODIUM_AIR_KEYSTORE_BASE64 }}
       PODIUM_RELEASE_STORE_PASSWORD: ${{ secrets.PODIUM_AIR_KEYSTORE_PASSWORD }}
