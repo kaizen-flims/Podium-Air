@@ -66,7 +66,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Onboard the previous APK and install a local share receiver on the offline emulator
         run: /usr/bin/python3 tests/founder_active.py prepare
-      - name: Await the signed 2.4.7 build
+      - name: Confirm signed 2.4.7 build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

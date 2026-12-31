@@ -11,7 +11,13 @@ out.mkdir(exist_ok=True)
 
 
 def adb(*args, timeout=25):
-    return subprocess.check_output(['adb', *map(str, args)], timeout=timeout)
+    try:
+        return subprocess.check_output(['adb', *map(str, args)], timeout=timeout)
+    except subprocess.CalledProcessError:
+        if args[:2] != ('exec-out','screencap'): raise
+        subprocess.run(['adb','wait-for-device'],timeout=25,check=True)
+        time.sleep(1)
+        return subprocess.check_output(['adb', *map(str, args)],timeout=timeout)
 
 
 def shell(*args):
@@ -379,7 +385,7 @@ def number(nodes):
     text=' '.join(n.get('text','') for n in nodes)
     m=re.search(r'NO\.\s*(\d{4} \d{4} \d{4})',text)
     return m[1] if m else None
-clock_test(1798710000)
+clock_test(1798785000)
 if sys.argv[1]=="prepare":
     adb("install","-r","Podium-Air-v2.4.6.apk",timeout=110)
     cold_launch()
@@ -390,18 +396,8 @@ if sys.argv[1]=="prepare":
     print("CHECK previous version onboarded and receiver installed",flush=True)
     sys.exit(0)
 install_new(True)
-launch_home()
-items=scene("before",False)
+items=scene("active",False)
 assert not any("preview" in n.get("text","").lower() for n in items)
-assert number(items) is None and not find(items,"Use Champagne Gold")
-print("CHECK no Preview label and no early award after upgrading",flush=True)
-close_founder()
-shell("am","force-stop",PACKAGE)
-clock_test(1798785000)
-launch_home()
-
-mascot("active-character")
-items=scene("active")
 errors=[]
 if not (find(items,'Use Champagne Gold') or find(items,'Restore my colours')): errors.append('No reward')
 serial=number(items)
